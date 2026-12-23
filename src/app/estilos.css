@@ -217,3 +217,9 @@ th, td { padding: 4px; border-bottom: 1px solid #0003; }
 ul[aria-label] { list-style: none; margin: 0; padding: 0; font-weight: 700; }
 .link { margin: 0; font-size: 0.75rem; overflow-wrap: anywhere; user-select: all; }
 .corte { position: fixed; top: 48px; left: 50%; translate: -50% 0; z-index: 20; margin: 0; white-space: nowrap; background: var(--papel); border-radius: 8px; padding: 6px 12px; font-weight: 700; }
+
+.salas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.salas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.salas small { display: block; }
+.salas button:disabled { opacity: 0.5; }
+.cuenta { margin: 0; font-size: 1.6rem; font-weight: 700; }

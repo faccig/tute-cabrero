@@ -8,6 +8,7 @@ import { Mesa, useCambios } from './Mesa';
 import { Hoja, Opciones } from './Pantallas';
 import { sonar } from './sonido';
 import { Nombres } from './textos';
+import type { SalaAbierta } from '../red/vestibulo';
 import { factorDe, usePausa } from './usePartida';
 
 /** La dirección del servidor se fija al compilar. Sin ella no se ofrece jugar en línea. */
@@ -23,6 +24,34 @@ const ERRORES: Record<Exclude<Motivo, 'invalido'>, string> = {
 interface Ingreso {
   codigo: string;
   crear?: Reglas;
+  /** Se eligió de la lista de salas abiertas. */
+  deLista?: boolean;
+}
+
+/** Las salas abiertas, preguntadas cada pocos segundos. null mientras no contesta. */
+function useSalas(activo: boolean): SalaAbierta[] | null {
+  const [salas, setSalas] = useState<SalaAbierta[] | null>(null);
+  useEffect(() => {
+    if (!activo) return;
+    let vigente = true;
+    const pedir = async () => {
+      if (document.hidden) return;
+      try {
+        const respuesta = await fetch(`${SERVIDOR.replace(/^ws/, 'http')}/salas`);
+        const { salas } = (await respuesta.json()) as { salas: SalaAbierta[] };
+        if (vigente) setSalas(salas);
+      } catch {
+        /* sin señal: queda la última lista */
+      }
+    };
+    void pedir();
+    const reloj = setInterval(pedir, 3000);
+    return () => {
+      vigente = false;
+      clearInterval(reloj);
+    };
+  }, [activo]);
+  return salas;
 }
 
 export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invitado: string; volver: () => void }) {
@@ -33,6 +62,7 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
   const [derrotas, setDerrotas] = useState<LimiteDerrotas>(4);
   const [ingreso, setIngreso] = useState<Ingreso | null>(null);
   const [error, setError] = useState('');
+  const salas = useSalas(!ingreso && !invitado);
 
   const entrar = (i: Ingreso) => {
     setError('');
@@ -62,7 +92,7 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
 
   const falta = nombre.trim() === '';
   return (
-    <Hoja titulo="Jugar con amigos" volver={volver}>
+    <Hoja titulo="Jugar en línea" volver={volver}>
       {error && (
         <p className="nota" role="alert">
           {error}
@@ -72,6 +102,39 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
         Tu nombre
         <input type="text" value={nombre} maxLength={12} autoComplete="nickname" onChange={(e) => setNombre(e.target.value)} />
       </label>
+      {!invitado && (
+        <>
+          <h2>Salas abiertas</h2>
+          {!salas && <p className="nota">Buscando salas…</p>}
+          {salas && (
+            <ul className="salas" aria-label="Salas abiertas">
+              {[...salas]
+                .filter((s) => s.personas < s.jugadores)
+                .sort((a, b) => a.jugadores - b.jugadores || b.personas - a.personas)
+                .map((s) => (
+                  <li key={s.codigo}>
+                    <span>
+                      <b>Sala de {s.jugadores}</b>
+                      <small>
+                        {s.personas} {s.personas === 1 ? 'persona' : 'personas'}, {s.jugadores - s.personas} del sistema
+                      </small>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={falta}
+                      aria-label={`Sumarme a la sala de ${s.jugadores}`}
+                      onClick={() => entrar({ codigo: s.codigo, deLista: true })}
+                    >
+                      Sumarme
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {falta && <p className="nota">Escribí tu nombre para sumarte.</p>}
+          <h2>Con amigos</h2>
+        </>
+      )}
       <label className="campo">
         Código de la mesa
         <input
@@ -88,7 +151,7 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
       </button>
       {!invitado && (
         <>
-          <h2>O armá una mesa</h2>
+          <h2>O armá una mesa privada</h2>
           <Opciones titulo="Jugadores" valor={jugadores} elegir={setJugadores} opciones={[[3, '3'], [4, '4'], [5, '5']]} />
           <Opciones titulo="Derrotas para quedar afuera" valor={derrotas} elegir={setDerrotas} opciones={[[2, '2'], [3, '3'], [4, '4']]} />
           <button type="button" disabled={falta} onClick={() => entrar({ codigo: codigoNuevo(), crear: { jugadores, derrotas } })}>
@@ -129,7 +192,8 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
       alCorte: setCortado,
       alAviso: (a) => {
         if (a.tipo === 'error') {
-          if (a.motivo !== 'invalido') fallar(ERRORES[a.motivo]);
+          if (a.motivo === 'no-existe' && ingreso.deLista) fallar('Esa sala ya no está. Elegí otra.');
+          else if (a.motivo !== 'invalido') fallar(ERRORES[a.motivo]);
           return;
         }
         setAviso(a);
@@ -244,6 +308,20 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
   );
 }
 
+/** Segundos que faltan para empezar, a partir de los milisegundos que manda el servidor. */
+function useCuenta(faltan: number | null): number | null {
+  const [quedan, setQuedan] = useState<number | null>(null);
+  useEffect(() => {
+    if (faltan === null) return setQuedan(null);
+    const limite = Date.now() + faltan;
+    const marcar = () => setQuedan(Math.max(1, Math.ceil((limite - Date.now()) / 1000)));
+    marcar();
+    const reloj = setInterval(marcar, 200);
+    return () => clearInterval(reloj);
+  }, [faltan]);
+  return faltan === null ? null : (quedan ?? Math.ceil(faltan / 1000));
+}
+
 function SalaDeEspera(props: {
   codigo: string;
   aviso: Extract<Aviso, { tipo: 'sala' }>;
@@ -252,6 +330,7 @@ function SalaDeEspera(props: {
 }) {
   const { codigo, aviso } = props;
   const [copiado, setCopiado] = useState(false);
+  const cuenta = useCuenta(aviso.arranca);
   const libres = aviso.reglas.jugadores - aviso.lugares.length;
   const link = `${location.origin}${location.pathname}?mesa=${codigo}`;
 
@@ -266,7 +345,7 @@ function SalaDeEspera(props: {
   };
 
   return (
-    <Hoja titulo={`Mesa ${codigo}`}>
+    <Hoja titulo={aviso.publica ? `Sala de ${aviso.reglas.jugadores}` : `Mesa ${codigo}`}>
       <button type="button" className="secundario" onClick={invitar}>
         {copiado ? 'Link copiado' : 'Invitar'}
       </button>
@@ -275,15 +354,21 @@ function SalaDeEspera(props: {
         {aviso.lugares.map((l) => (
           <li key={l.nombre}>
             {l.nombre}
+            {l.sistema && ' (sistema)'}
             {!l.conectado && ' (sin señal)'}
           </li>
         ))}
       </ul>
       <p>
         Partida de {aviso.reglas.jugadores}, a {aviso.reglas.derrotas} derrotas.
-        {libres > 0 && ` Si ${libres === 1 ? 'no llega nadie más, el lugar libre lo ocupa' : `no llega nadie más, los ${libres} lugares libres los ocupa`} el sistema.`}
+        {aviso.publica && ' Quien se sume ocupa un lugar del sistema.'}
+        {!aviso.publica && libres > 0 && ` Si ${libres === 1 ? 'no llega nadie más, el lugar libre lo ocupa' : `no llega nadie más, los ${libres} lugares libres los ocupa`} el sistema.`}
       </p>
-      {aviso.anfitrion ? (
+      {cuenta !== null ? (
+        <p className="cuenta" role="status">
+          Empieza en {cuenta}…
+        </p>
+      ) : aviso.anfitrion || aviso.publica ? (
         <button type="button" onClick={props.empezar}>
           Empezar
         </button>

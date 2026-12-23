@@ -21,6 +21,9 @@ npm run servidor                                  # en una terminal
 VITE_SERVIDOR=ws://localhost:8787 npm run dev     # en otra
 ```
 
+La pantalla "Jugar en línea" muestra además salas abiertas de 3, 4 y 5: la lista la lleva
+`src/red/vestibulo.ts` (un Durable Object aparte) y se pide en `/salas`.
+
 Se publica solo al actualizar `main`, si el repositorio tiene los secretos
 `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID`. Sin ellos el botón no aparece.
 

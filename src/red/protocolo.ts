@@ -21,7 +21,8 @@ export type Pedido =
 export type Motivo = 'no-existe' | 'codigo-ocupado' | 'llena' | 'empezada' | 'invalido';
 
 export type Aviso =
-  | { tipo: 'sala'; reglas: Reglas; lugares: Lugar[]; anfitrion: boolean }
+  /** `arranca`: milisegundos de cuenta regresiva (null si no empezó la cuenta). */
+  | { tipo: 'sala'; reglas: Reglas; lugares: Lugar[]; anfitrion: boolean; publica: boolean; arranca: number | null }
   /**
    * La mesa vista desde tu lugar: vos sos siempre el asiento 0.
    * `quedan`: milisegundos hasta que el sistema juegue solo (null si no corre el reloj).

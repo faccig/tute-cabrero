@@ -45,7 +45,7 @@ export function Inicio({ hayPartido, continuar, enLinea, ir }: InicioProps) {
       </button>
       {enLinea && (
         <button type="button" onClick={() => ir('amigos')}>
-          Jugar con amigos
+          Jugar en línea
         </button>
       )}
       <button type="button" className="secundario" onClick={() => ir('reglas')}>

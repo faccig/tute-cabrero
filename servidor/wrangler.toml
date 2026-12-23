@@ -4,9 +4,13 @@ main = "mesa.ts"
 compatibility_date = "2026-12-01"
 
 [durable_objects]
-bindings = [{ name = "MESAS", class_name = "Mesa" }]
+bindings = [{ name = "MESAS", class_name = "Mesa" }, { name = "VESTIBULO", class_name = "Vestibulo" }]
 
 # Los Durable Objects con SQLite son los que entran en el plan gratis.
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Mesa"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Vestibulo"]
