@@ -17,7 +17,9 @@ npm run e2e     # Playwright, en tamaño celular y computadora
 ## Estructura
 
 - `src/motor/`: las reglas. TypeScript puro, sin pantalla ni rivales. Se importa desde `src/motor` (su `index.ts`).
-- `src/app/`: la aplicación React (por ahora, una pantalla provisoria).
+- `src/rivales/`: los rivales del sistema.
+- `src/app/`: la aplicación React: pantallas, mesa y cartas. El asiento 0 es la persona.
+- `e2e/`: pruebas de Playwright, comentadas para quien no lo conoce. Empezar por `partida.spec.ts`.
 
 ## Interfaz del motor
 
