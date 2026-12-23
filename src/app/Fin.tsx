@@ -1,4 +1,5 @@
 /** Resumen de la mano y del partido. */
+import { useEffect, useState } from 'react';
 import type { Vista } from '../motor';
 import { lista, MOTIVOS, nombreDeCanto, useNombre, YO } from './textos';
 
@@ -64,9 +65,38 @@ export function FinDeMano({ vista, alSeguir, esperando }: { vista: Vista; alSegu
 export interface Salida {
   texto: string;
   accion: () => void;
+  apagado?: boolean;
 }
 
-export function FinDePartido({ vista, salidas }: { vista: Vista; salidas: Salida[] }) {
+/** Solo en línea, cuando se puede pedir revancha. */
+export interface Revancha {
+  /** Los demás que ya la pidieron. */
+  quieren: number[];
+  /** La pediste vos. */
+  pedida: boolean;
+  /** Hora a la que arranca igual; null si nadie la pidió. */
+  limite: number | null;
+}
+
+function AvisoDeRevancha({ quieren, pedida, limite }: Revancha) {
+  const nombreDe = useNombre();
+  const [ahora, setAhora] = useState(Date.now);
+  useEffect(() => {
+    setAhora(Date.now());
+    const t = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [limite]);
+  if (limite === null) return null;
+  const segundos = Math.max(0, Math.ceil((limite - ahora) / 1000));
+  return (
+    <p className="nota" role="status">
+      {quieren.length > 0 && `${lista(quieren, nombreDe)} ${quieren.length > 1 ? 'quieren' : 'quiere'} revancha. `}
+      {pedida ? 'Arranca' : 'El partido nuevo arranca'} en {segundos} s como mucho.
+    </p>
+  );
+}
+
+export function FinDePartido({ vista, salidas, revancha }: { vista: Vista; salidas: Salida[]; revancha?: Revancha }) {
   const nombreDe = useNombre();
   const gane = vista.ganadores?.includes(YO);
   return (
@@ -75,8 +105,9 @@ export function FinDePartido({ vista, salidas }: { vista: Vista; salidas: Salida
         <h2>{gane ? '¡Ganaste!' : 'Quedaste afuera'}</h2>
         {vista.ganadores && <p>Ganaron el partido: {lista(vista.ganadores, nombreDe)}.</p>}
         <Planilla vista={vista} />
+        {revancha && <AvisoDeRevancha {...revancha} />}
         {salidas.map((s) => (
-          <button key={s.texto} type="button" onClick={s.accion}>
+          <button key={s.texto} type="button" onClick={s.accion} disabled={s.apagado}>
             {s.texto}
           </button>
         ))}

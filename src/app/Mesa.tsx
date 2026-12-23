@@ -3,7 +3,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { fuerza, paloDe, PALOS, type Carta, type Jugada as Accion, type Vista } from '../motor';
 import { CartaSvg, Dorso, IconoPalo } from './Cartas';
 import { PAUSA_DE_BAZA } from '../red/ritmo';
-import { FinDeMano, FinDePartido, type Salida } from './Fin';
+import { FinDeMano, FinDePartido, type Revancha, type Salida } from './Fin';
 import type { Ajustes } from './guardado';
 import { nombreDeCanto, nombreDeCarta, useNombre, YO } from './textos';
 import { factorDe } from './usePartida';
@@ -186,13 +186,14 @@ function Cambios({ vista, alSeguir }: { vista: Vista; alSeguir: () => void }) {
 }
 
 /** Los cambios de cartas del arranque se muestran una vez por mano. */
-export function useCambios(vista: Vista | null): [boolean, () => void] {
+export function useCambios(vista: Vista | null, partido = 0): [boolean, () => void] {
   /** Número de la mano cuyos cambios ya viste. */
   const [visto, setVisto] = useState(0);
   const mano = vista?.mano;
-  const mostrar =
-    !!mano && mano.cambios.length > 0 && mano.bazas.length === 0 && mano.mesa.length === 0 && visto !== mano.numero;
-  return [mostrar, () => setVisto(mano!.numero)];
+  // En línea se juegan varios partidos seguidos y cada uno vuelve a contar desde la mano 1.
+  const esta = partido * 1000 + (mano?.numero ?? 0);
+  const mostrar = !!mano && mano.cambios.length > 0 && mano.bazas.length === 0 && mano.mesa.length === 0 && visto !== esta;
+  return [mostrar, () => setVisto(esta)];
 }
 
 interface Props {
@@ -211,6 +212,7 @@ interface Props {
   sinSenal?: boolean[];
   /** Hora a la que el sistema juega por vos. */
   limite?: number | null;
+  revancha?: Revancha;
 }
 
 /** Segundos que quedan, solo cuando ya son pocos. */
@@ -400,8 +402,10 @@ export function Mesa(props: Props) {
       {terminado && (vista.fase === 'fin-partido' || (afuera && !mirando)) && (
         <FinDePartido
           vista={vista}
+          revancha={props.revancha}
           salidas={
-            vista.fase !== 'fin-partido' && props.sinSenal
+            // Si ya se puede pedir revancha, la mesa no sigue: no hay nada que mirar.
+            vista.fase !== 'fin-partido' && props.sinSenal && !props.revancha
               ? [{ texto: 'Seguir mirando', accion: () => setMirando(true) }, ...salidas]
               : salidas
           }

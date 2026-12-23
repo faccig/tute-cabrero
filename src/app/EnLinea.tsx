@@ -115,7 +115,7 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
   const conexion = useRef<Conexion | null>(null);
   const [aviso, setAviso] = useState<Exclude<Aviso, { tipo: 'error' }> | null>(null);
   /** Jugadas que llegaron y todavía no se mostraron, para que cada una se llegue a ver. */
-  const [cola, setCola] = useState<Vista[]>([]);
+  const [cola, setCola] = useState<{ vista: Vista; numero: number }[]>([]);
   const [limite, setLimite] = useState<number | null>(null);
   const [cortado, setCortado] = useState(false);
   const [listo, setListo] = useState(false);
@@ -137,9 +137,10 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
         setLimite(a.quedan === null ? null : Date.now() + a.quedan);
         setCola((c) => {
           const ultima = c[c.length - 1];
-          if (ultima && JSON.stringify(ultima) === JSON.stringify(a.vista)) return c;
+          const nueva = { vista: a.vista, numero: a.numero };
+          if (ultima && JSON.stringify(ultima) === JSON.stringify(nueva)) return c;
           // Si se juntaron muchas (la pantalla estaba apagada), se salta al presente.
-          return c.length > 4 ? [a.vista] : [...c, a.vista];
+          return c.length > 4 ? [nueva] : [...c, nueva];
         });
       },
     });
@@ -147,9 +148,10 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
     // La conexión es una sola por ingreso.
   }, [ingreso]);
 
-  const vista = cola[0] ?? null;
+  const vista = cola[0]?.vista ?? null;
+  const numero = cola[0]?.numero ?? 1;
   const enPausa = usePausa(vista, factorDe(ajustes));
-  const cambios = useCambios(vista);
+  const cambios = useCambios(vista, numero);
 
   useEffect(() => {
     if (cola.length > 1 && !enPausa && !cambios[0]) setCola((c) => c.slice(1));
@@ -189,16 +191,32 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
   const partida: EnPartida = aviso;
   const nombres = partida.lugares.map((l: Lugar, i) => (i === 0 ? 'Vos' : l.nombre));
   const alDia = cola.length === 1;
+  const revancha = alDia ? partida.revancha : undefined;
+  const pedida = revancha?.[0] === true;
+  const quieren = nombres.flatMap((_, i) => (i > 0 && revancha?.[i] ? [i] : []));
   const salidas = [
-    ...(vista!.fase === 'fin-partido' && partida.anfitrion
-      ? [{ texto: 'Jugar de nuevo', accion: () => mandar({ tipo: 'revancha' }) }]
+    ...(revancha
+      ? [
+          {
+            texto: pedida ? 'Esperando a los demás…' : 'Revancha',
+            accion: () => mandar({ tipo: 'revancha' }),
+            apagado: pedida,
+          },
+        ]
       : []),
-    { texto: 'Salir de la mesa', accion: () => dejar(true) },
+    {
+      texto: 'Salir de la mesa',
+      accion: () => {
+        mandar({ tipo: 'salir' });
+        dejar(true);
+      },
+    },
   ];
 
   return (
     <Nombres.Provider value={nombres}>
       <Mesa
+        key={numero}
         vista={vista!}
         ajustes={ajustes}
         enPausa={enPausa || !alDia}
@@ -213,6 +231,9 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
         esperando={listo}
         sinSenal={partida.lugares.map((l) => !l.conectado)}
         limite={limite}
+        revancha={
+          revancha && { quieren, pedida, limite: quieren.length > 0 || pedida ? limite : null }
+        }
       />
       {cortado && (
         <p className="corte" role="alert">
