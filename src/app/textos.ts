@@ -1,9 +1,14 @@
+import { createContext, useContext } from 'react';
 import { numeroDe, paloDe, type Canto, type Carta, type MotivoDerrota, type OpcionDeCanto } from '../motor';
 
 /** Vos sos el asiento 0; los rivales, los que siguen hacia tu derecha. */
 export const YO = 0;
-const NOMBRES = ['Vos', 'Tito', 'Chela', 'Beto', 'Nora'];
-export const nombreDe = (asiento: number): string => NOMBRES[asiento]!;
+/** Los nombres por asiento. En la mesa en línea vienen del servidor. */
+export const Nombres = createContext<readonly string[]>(['Vos', 'Tito', 'Chela', 'Beto', 'Nora']);
+export function useNombre(): (asiento: number) => string {
+  const nombres = useContext(Nombres);
+  return (asiento) => nombres[asiento]!;
+}
 
 const FIGURAS: Record<number, string> = { 1: 'As', 10: 'Sota', 11: 'Caballo', 12: 'Rey' };
 export const nombreDeCarta = (c: Carta): string => `${FIGURAS[numeroDe(c)] ?? numeroDe(c)} de ${paloDe(c)}`;
@@ -25,7 +30,7 @@ export const MOTIVOS: Record<MotivoDerrota, string> = {
 };
 
 /** "Vos", "Tito y Chela", "Tito, Chela y Beto". */
-export function lista(asientos: readonly number[]): string {
+export function lista(asientos: readonly number[], nombreDe: (asiento: number) => string): string {
   const n = asientos.map(nombreDe);
   return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`;
 }

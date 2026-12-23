@@ -1,0 +1,12 @@
+# Configuración del servidor en Cloudflare. Probar en local: npm run servidor
+name = "tute-cabrero"
+main = "mesa.ts"
+compatibility_date = "2026-12-01"
+
+[durable_objects]
+bindings = [{ name = "MESAS", class_name = "Mesa" }]
+
+# Los Durable Objects con SQLite son los que entran en el plan gratis.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Mesa"]

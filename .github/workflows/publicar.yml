@@ -25,6 +25,22 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      # El servidor para jugar con amigos. Sin la clave de Cloudflare se saltea
+      # y el juego se publica igual, sin ese botón.
+      - name: Publicar el servidor
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Sin CLOUDFLARE_API_TOKEN: no se publica el servidor."
+            exit 0
+          fi
+          set -o pipefail
+          npx wrangler deploy -c servidor/wrangler.toml | tee despliegue.txt
+          direccion=$(grep -o 'https://[^ ]*\.workers\.dev' despliegue.txt | head -1)
+          test -n "$direccion"
+          echo "VITE_SERVIDOR=wss://${direccion#https://}" >> "$GITHUB_ENV"
       - run: npm run build
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

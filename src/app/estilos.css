@@ -210,3 +210,10 @@ th, td { padding: 4px; border-bottom: 1px solid #0003; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* Jugar con amigos */
+.campo { display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.campo input[type='text'] { position: static; opacity: 1; font: inherit; padding: 8px; border: 2px solid var(--tinta); border-radius: 8px; background: #fff; color: var(--tinta); }
+ul[aria-label] { list-style: none; margin: 0; padding: 0; font-weight: 700; }
+.link { margin: 0; font-size: 0.75rem; overflow-wrap: anywhere; user-select: all; }
+.corte { position: fixed; top: 48px; left: 50%; translate: -50% 0; z-index: 20; margin: 0; white-space: nowrap; background: var(--papel); border-radius: 8px; padding: 6px 12px; font-weight: 700; }

@@ -1,11 +1,12 @@
 /** La mesa: rivales alrededor, la baza en el centro y tus cartas abajo. */
 import { useEffect, useState, type CSSProperties } from 'react';
-import { aplicar, fuerza, paloDe, PALOS, vistaDe, type Carta, type Estado, type Vista } from '../motor';
+import { fuerza, paloDe, PALOS, type Carta, type Jugada as Accion, type Vista } from '../motor';
 import { CartaSvg, Dorso, IconoPalo } from './Cartas';
-import { FinDeMano, FinDePartido } from './Fin';
+import { PAUSA_DE_BAZA } from '../red/ritmo';
+import { FinDeMano, FinDePartido, type Salida } from './Fin';
 import type { Ajustes } from './guardado';
-import { nombreDe, nombreDeCanto, nombreDeCarta, YO } from './textos';
-import { factorDe, PAUSA_DE_BAZA, usePartida } from './usePartida';
+import { nombreDeCanto, nombreDeCarta, useNombre, YO } from './textos';
+import { factorDe } from './usePartida';
 
 type Punto = [x: number, y: number];
 
@@ -61,9 +62,11 @@ interface PropsJugador {
   limite: number;
   bazas: number;
   gana: boolean;
+  sinSenal?: boolean;
 }
 
-function Jugador({ vista, asiento, limite, bazas, gana }: PropsJugador) {
+function Jugador({ vista, asiento, limite, bazas, gana, sinSenal }: PropsJugador) {
+  const nombreDe = useNombre();
   const { mano } = vista;
   const { derrotas, eliminado } = vista.jugadores[asiento]!;
   const canto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === asiento);
@@ -76,6 +79,7 @@ function Jugador({ vista, asiento, limite, bazas, gana }: PropsJugador) {
         <Porotos derrotas={derrotas} limite={limite} />
         {!eliminado && mano.mano === asiento && <span className="marca">mano</span>}
         {eliminado && <span className="marca">afuera</span>}
+        {!eliminado && sinSenal && <span className="marca">sin señal</span>}
       </div>
       {asiento !== YO && !eliminado && (
         <div className="abanico" role="img" aria-label={`${mano.cantidadCartas[asiento]} cartas`}>
@@ -113,6 +117,7 @@ function usePantallaAngosta() {
 
 function Aviso({ vista }: { vista: Vista }) {
   const { mano } = vista;
+  const nombreDe = useNombre();
   if (mano.bazas.length > 0 || mano.mesa.length === mano.activos.length) return null;
   const lineas = mano.cambios.map(
     (c) =>
@@ -137,6 +142,7 @@ function Aviso({ vista }: { vista: Vista }) {
 
 /** Los cambios del arranque, con las cartas a la vista, hasta que tocás "Seguir". */
 function Cambios({ vista, alSeguir }: { vista: Vista; alSeguir: () => void }) {
+  const nombreDe = useNombre();
   return (
     <div className="velo">
       <div className="papel" role="dialog" aria-label="Cambio de cartas">
@@ -179,22 +185,55 @@ function Cambios({ vista, alSeguir }: { vista: Vista; alSeguir: () => void }) {
   );
 }
 
-interface Props {
-  estado: Estado;
-  ajustes: Ajustes;
-  alCambiar: (e: Estado) => void;
-  alSalir: () => void;
-  alTerminar: () => void;
+/** Los cambios de cartas del arranque se muestran una vez por mano. */
+export function useCambios(vista: Vista | null): [boolean, () => void] {
+  /** Número de la mano cuyos cambios ya viste. */
+  const [visto, setVisto] = useState(0);
+  const mano = vista?.mano;
+  const mostrar =
+    !!mano && mano.cambios.length > 0 && mano.bazas.length === 0 && mano.mesa.length === 0 && visto !== mano.numero;
+  return [mostrar, () => setVisto(mano!.numero)];
 }
 
-export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props) {
-  const vista = vistaDe(estado, YO);
+interface Props {
+  vista: Vista;
+  ajustes: Ajustes;
+  enPausa: boolean;
+  cambios: [boolean, () => void];
+  /** Lo que la persona hace: jugar o cantar. */
+  alJugar: (accion: Accion) => void;
+  alRepartir: () => void;
+  alSalir: () => void;
+  /** Los botones del final. */
+  salidas: Salida[];
+  /** Solo en línea. */
+  esperando?: boolean;
+  sinSenal?: boolean[];
+  /** Hora a la que el sistema juega por vos. */
+  limite?: number | null;
+}
+
+/** Segundos que quedan, solo cuando ya son pocos. */
+function useApuro(limite: number | null | undefined): number | null {
+  const [ahora, setAhora] = useState(Date.now);
+  useEffect(() => {
+    if (!limite) return;
+    setAhora(Date.now());
+    const t = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [limite]);
+  if (!limite) return null;
+  const segundos = Math.ceil((limite - ahora) / 1000);
+  return segundos > 0 && segundos <= 15 ? segundos : null;
+}
+
+export function Mesa(props: Props) {
+  const { vista, ajustes, enPausa, alJugar, alRepartir, alSalir, salidas } = props;
+  const [mostrarCambios, cerrarCambios] = props.cambios;
+  const nombreDe = useNombre();
   const { mano } = vista;
-  /** Número de la mano cuyos cambios ya viste. */
-  const [cambioVisto, setCambioVisto] = useState(0);
-  const mostrarCambios =
-    mano.cambios.length > 0 && mano.bazas.length === 0 && mano.mesa.length === 0 && cambioVisto !== mano.numero;
-  const { enPausa } = usePartida(estado, alCambiar, ajustes, mostrarCambios);
+  const apuro = useApuro(props.limite);
+  const [mirando, setMirando] = useState(false);
   const total = vista.reglas.jugadores;
   const angosta = usePantallaAngosta();
   const [elegida, setElegida] = useState<Carta | null>(null);
@@ -223,6 +262,7 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
     vista,
     asiento,
     limite: vista.reglas.derrotas,
+    sinSenal: props.sinSenal?.[asiento],
     bazas: levantadas.filter((b) => b.ganador === asiento).length,
     gana: recienGanada && ultima!.ganador === asiento,
   });
@@ -234,12 +274,12 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
   const tocar = (carta: Carta) => {
     if (elegida !== carta) return setElegida(carta);
     setElegida(null);
-    alCambiar(aplicar(estado, { tipo: 'jugar', jugador: YO, carta }));
+    alJugar({ tipo: 'jugar', jugador: YO, carta });
   };
 
   let mensaje = '';
   if (recienGanada) mensaje = '';
-  else if (meToca) mensaje = elegida ? 'Tocá de nuevo para jugarla' : 'Te toca';
+  else if (meToca) mensaje = `${elegida ? 'Tocá de nuevo para jugarla' : 'Te toca'}${apuro ? ` · ${apuro} s` : ''}`;
   else if (vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
 
   const miCanto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === YO);
@@ -304,7 +344,7 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
                 className="canto"
                 onClick={() => {
                   setElegida(null);
-                  alCambiar(aplicar(estado, { tipo: 'cantar', jugador: YO, ...opcion }));
+                  alJugar({ tipo: 'cantar', jugador: YO, ...opcion });
                 }}
               >
                 Cantar {nombreDeCanto(opcion).toLowerCase()}
@@ -333,7 +373,7 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
         ))}
       </div>
 
-      {mostrarCambios && <Cambios vista={vista} alSeguir={() => setCambioVisto(mano.numero)} />}
+      {mostrarCambios && <Cambios vista={vista} alSeguir={cerrarCambios} />}
 
       {verBaza && ultima && (
         <div className="velo" onClick={() => setVerBaza(false)}>
@@ -355,9 +395,18 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
       )}
 
       {terminado && vista.fase === 'fin-mano' && !afuera && (
-        <FinDeMano vista={vista} alSeguir={() => alCambiar(aplicar(estado, { tipo: 'repartir' }))} />
+        <FinDeMano vista={vista} alSeguir={alRepartir} esperando={props.esperando} />
       )}
-      {terminado && (vista.fase === 'fin-partido' || afuera) && <FinDePartido vista={vista} alTerminar={alTerminar} />}
+      {terminado && (vista.fase === 'fin-partido' || (afuera && !mirando)) && (
+        <FinDePartido
+          vista={vista}
+          salidas={
+            vista.fase !== 'fin-partido' && props.sinSenal
+              ? [{ texto: 'Seguir mirando', accion: () => setMirando(true) }, ...salidas]
+              : salidas
+          }
+        />
+      )}
     </main>
   );
 }

@@ -1,5 +1,6 @@
 /** Lo que se guarda en el navegador: el partido en curso y los ajustes. */
 import { vistaDe, type Estado } from '../motor';
+import { fichaNueva } from '../red/cliente';
 
 export interface Ajustes {
   velocidad: 'normal' | 'rapida';
@@ -47,3 +48,24 @@ export const leerAjustes = (): Ajustes => ({
 });
 
 export const guardarAjustes = (ajustes: Ajustes): void => escribir(CLAVE_AJUSTES, ajustes);
+
+export interface EnLinea {
+  nombre: string;
+  /** Con esto el servidor reconoce a este navegador y le devuelve su lugar. */
+  ficha: string;
+  /** La última mesa, para volver a entrar. */
+  mesa: string;
+}
+
+const CLAVE_EN_LINEA = 'tute.enlinea';
+
+export function leerEnLinea(): EnLinea {
+  const datos = { nombre: '', ficha: '', mesa: '', ...(leer(CLAVE_EN_LINEA) as Partial<EnLinea> | null) };
+  if (!datos.ficha) {
+    datos.ficha = fichaNueva();
+    escribir(CLAVE_EN_LINEA, datos);
+  }
+  return datos;
+}
+
+export const guardarEnLinea = (datos: EnLinea): void => escribir(CLAVE_EN_LINEA, datos);
