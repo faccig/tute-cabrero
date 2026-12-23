@@ -4,7 +4,7 @@ import type { CantidadJugadores, LimiteDerrotas, Reglas } from '../motor';
 import { IconoPalo } from './Cartas';
 import type { Ajustes } from './guardado';
 
-function Hoja({ titulo, volver, children }: { titulo: string; volver?: () => void; children: ReactNode }) {
+export function Hoja({ titulo, volver, children }: { titulo: string; volver?: () => void; children: ReactNode }) {
   return (
     <main className="menu">
       <div className="papel">
@@ -23,10 +23,11 @@ function Hoja({ titulo, volver, children }: { titulo: string; volver?: () => voi
 interface InicioProps {
   hayPartido: boolean;
   continuar: () => void;
-  ir: (p: 'nuevo' | 'reglas' | 'ajustes') => void;
+  enLinea: boolean;
+  ir: (p: 'nuevo' | 'reglas' | 'ajustes' | 'amigos') => void;
 }
 
-export function Inicio({ hayPartido, continuar, ir }: InicioProps) {
+export function Inicio({ hayPartido, continuar, enLinea, ir }: InicioProps) {
   return (
     <Hoja titulo="Tute Cabrero">
       <p className="palos">
@@ -42,6 +43,11 @@ export function Inicio({ hayPartido, continuar, ir }: InicioProps) {
       <button type="button" onClick={() => ir('nuevo')}>
         Jugar
       </button>
+      {enLinea && (
+        <button type="button" onClick={() => ir('amigos')}>
+          Jugar con amigos
+        </button>
+      )}
       <button type="button" className="secundario" onClick={() => ir('reglas')}>
         Reglas
       </button>
@@ -52,7 +58,7 @@ export function Inicio({ hayPartido, continuar, ir }: InicioProps) {
   );
 }
 
-function Opciones<T extends number | string | boolean>(props: {
+export function Opciones<T extends number | string | boolean>(props: {
   titulo: string;
   opciones: [T, string][];
   valor: T;

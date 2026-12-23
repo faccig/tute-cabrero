@@ -1,30 +1,33 @@
 /** El ritmo del partido: pausas para ver qué pasó y turnos de los rivales. */
 import { useEffect, useRef, useState } from 'react';
-import { aplicar, vistaDe, type Estado, type Jugada } from '../motor';
+import { aplicar, vistaDe, type Estado, type Evento, type Jugada } from '../motor';
+import { pausaDe } from '../red/ritmo';
 import { guardarPartido, type Ajustes } from './guardado';
 import { sonar } from './sonido';
 import { YO } from './textos';
-
-export const PAUSA_DE_BAZA = 2600;
-
-/** Milisegundos para mirar lo que acaba de pasar, antes de seguir. */
-function pausaDe(estado: Estado): number {
-  const hay = (tipo: string) => estado.eventos.some((e) => e.tipo === tipo);
-  if (hay('canto')) return 2000;
-  if (hay('baza')) return PAUSA_DE_BAZA;
-  if (hay('reparto')) return 900;
-  return 0;
-}
 
 const PENSAR = 750;
 
 export const factorDe = (ajustes: Ajustes): number => (ajustes.velocidad === 'rapida' ? 0.4 : 1);
 
+/** Verdadero mientras hay que dejar mirar lo que trajo esta jugada. */
+export function usePausa(estado: { eventos: Evento[] } | null, factor: number): boolean {
+  /** El último estado cuya pausa ya terminó. */
+  const [asentado, setAsentado] = useState<object | null>(null);
+  const enPausa = estado !== null && pausaDe(estado) > 0 && asentado !== estado;
+
+  useEffect(() => {
+    if (!enPausa) return;
+    const t = setTimeout(() => setAsentado(estado), pausaDe(estado!) * factor);
+    return () => clearTimeout(t);
+  }, [estado, enPausa, factor]);
+
+  return enPausa;
+}
+
 export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajustes: Ajustes, detenido: boolean) {
   const factor = factorDe(ajustes);
-  /** El último estado cuya pausa ya terminó. */
-  const [asentado, setAsentado] = useState<Estado | null>(null);
-  const enPausa = pausaDe(estado) > 0 && asentado !== estado;
+  const enPausa = usePausa(estado, factor);
   const sonado = useRef<Estado | null>(null);
 
   useEffect(() => {
@@ -32,12 +35,6 @@ export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajust
     if (sonado.current !== estado && ajustes.sonido) sonar(estado.eventos);
     sonado.current = estado;
   }, [estado, ajustes.sonido]);
-
-  useEffect(() => {
-    if (!enPausa) return;
-    const t = setTimeout(() => setAsentado(estado), pausaDe(estado) * factor);
-    return () => clearTimeout(t);
-  }, [estado, enPausa, factor]);
 
   useEffect(() => {
     const { turno } = estado;

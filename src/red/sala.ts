@@ -5,6 +5,7 @@
 import { aplicar, crearPartido, JugadaInvalida, vistaDe, type Estado, type Reglas } from '../motor';
 import { elegirJugada } from '../rivales';
 import type { Aviso, Lugar, Motivo, Pedido } from './protocolo';
+import { pausaDe } from './ritmo';
 import { rotarVista } from './rotar';
 
 /** Milisegundos. */
@@ -154,15 +155,6 @@ export function pedir(sala: Sala, ficha: string, pedido: Pedido, ahora: number, 
     default:
       throw new Rechazo('invalido');
   }
-}
-
-/** Tiempo para que las pantallas muestren lo que acaba de pasar (igual que en la mesa de uno). */
-function pausaDe(estado: Estado): number {
-  const hay = (tipo: string) => estado.eventos.some((e) => e.tipo === tipo);
-  if (hay('canto')) return 2000;
-  if (hay('baza')) return 1600;
-  if (hay('reparto')) return 900;
-  return 0;
 }
 
 /** A qué hora le toca actuar solo al servidor; null si hay que esperar a alguien. */
