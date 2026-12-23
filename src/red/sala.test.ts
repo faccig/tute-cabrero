@@ -119,3 +119,42 @@ describe('relojes', () => {
     expect(plazoDe(sala)).toBeGreaterThan(500_000);
   });
 });
+
+describe('salas abiertas', () => {
+  const abierta = (nombres: string[]): Sala => {
+    const sala = crearSala(cuatro, 0, true);
+    nombres.forEach((n, i) => entrar(sala, `f${i}`, n, 0));
+    return sala;
+  };
+
+  it('muestra todos los lugares y tapa los insultos', () => {
+    const aviso = avisoPara(abierta(['P3lotud0']), 'f0', 0);
+    if (aviso?.tipo !== 'sala') throw new Error('No es la sala');
+    expect(aviso.lugares.map((l) => l.sistema)).toEqual([false, true, true, true]);
+    expect(aviso.lugares[0]!.nombre).toBe('Jugador');
+  });
+
+  it('una persona sola empieza en el acto', () => {
+    const sala = abierta(['Ana']);
+    pedir(sala, 'f0', { tipo: 'empezar' }, 0, 1);
+    expect(sala.partida).not.toBeNull();
+  });
+
+  it('con más gente, cualquiera empieza y hay 5 segundos de cuenta', () => {
+    const sala = abierta(['Ana', 'Luis']);
+    pedir(sala, 'f1', { tipo: 'empezar' }, 1000, 1);
+    pedir(sala, 'f0', { tipo: 'empezar' }, 3000, 2);
+    expect(plazoDe(sala)).toBe(1000 + TIEMPOS.arranque);
+    expect(vencer(sala, 5999)).toBe(false);
+    expect(vencer(sala, 6000)).toBe(true);
+    expect(sala.partida).not.toBeNull();
+  });
+
+  it('quien no vuelve antes de empezar deja el lugar', () => {
+    const sala = abierta(['Ana', 'Luis']);
+    desconectar(sala, 'f1', 0);
+    expect(plazoDe(sala)).toBe(TIEMPOS.reconexion);
+    vencer(sala, TIEMPOS.reconexion);
+    expect(sala.personas.map((p) => p.nombre)).toEqual(['Ana']);
+  });
+});
