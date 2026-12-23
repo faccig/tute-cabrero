@@ -28,6 +28,10 @@ function enLaBaza(asiento: number, total: number): CSSProperties {
   return { left: `${CENTRO[0] + (x - CENTRO[0]) * 0.62}%`, top: `${CENTRO[1] + (y - CENTRO[1]) * 0.5}%` };
 }
 
+/** A los costados, el pilón y el cartel de canto se acomodan para no salirse de la pantalla. */
+const claseDeLugar = (x: number): string =>
+  Math.abs(x - 50) <= 25 ? 'lugar' : `lugar costado ${x < 50 ? 'izquierda' : 'derecha'}`;
+
 const enPosicion = ([x, y]: Punto): CSSProperties => ({ left: `${x}%`, top: `${y}%` });
 
 function Porotos({ derrotas, limite }: { derrotas: number; limite: number }) {
@@ -84,7 +88,7 @@ function Jugador({ vista, asiento, limite, bazas, gana, sinSenal }: PropsJugador
           ))}
         </div>
       )}
-      {canto?.tipo === 'canto' && (
+      {asiento !== YO && canto?.tipo === 'canto' && (
         <p className="globo" role="status">
           ¡{nombreDeCanto(canto.canto)}!
         </p>
@@ -278,6 +282,8 @@ export function Mesa(props: Props) {
   else if (meToca) mensaje = `${elegida ? 'Tocá de nuevo para jugarla' : 'Te toca'}${apuro ? ` · ${apuro} s` : ''}`;
   else if (vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
 
+  const miCanto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === YO);
+
   const terminado = !enPausa && vista.fase !== 'jugando';
   const afuera = vista.jugadores[YO]!.eliminado;
 
@@ -298,7 +304,7 @@ export function Mesa(props: Props) {
 
       <div className="pano">
         {Array.from({ length: total - 1 }, (_, i) => i + 1).map((a) => (
-          <div key={a} className={Math.abs(lugarDe(a, total)[0] - 50) > 25 ? 'lugar costado' : 'lugar'} style={enPosicion(lugarDe(a, total))}>
+          <div key={a} className={claseDeLugar(lugarDe(a, total)[0])} style={enPosicion(lugarDe(a, total))}>
             <Jugador {...propsDe(a)} />
           </div>
         ))}
@@ -325,8 +331,9 @@ export function Mesa(props: Props) {
 
       <div className="mi-barra">
         <Jugador {...propsDe(YO)} />
+        {/* Tu canto va en el lugar del mensaje, para no tapar la mesa ni tu ficha. */}
         <p className="mensaje" aria-live="polite">
-          {mensaje}
+          {miCanto?.tipo === 'canto' && enPausa ? <span className="globo propio">¡{nombreDeCanto(miCanto.canto)}!</span> : mensaje}
         </p>
         <div className="cantos">
           {!enPausa &&
