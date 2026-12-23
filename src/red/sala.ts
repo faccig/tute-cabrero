@@ -18,6 +18,8 @@ export const TIEMPOS = {
   reconexion: 30_000,
   /** Se reparte solo si alguien no toca "Repartir". */
   finDeMano: 20_000,
+  /** Desde que alguien pide revancha: después arranca aunque falte que conteste alguien. */
+  revancha: 30_000,
 };
 
 const NOMBRES_SISTEMA = ['Tito', 'Chela', 'Beto', 'Nora', 'Pocho'];
@@ -28,7 +30,10 @@ export interface Persona {
   nombre: string;
   /** null: conectada. Si no, desde cuándo falta. */
   ausenteDesde: number | null;
+  /** Para la mano siguiente o, terminado el partido, para la revancha. */
   listo: boolean;
+  /** Tocó "Salir de la mesa": no entra en la revancha. */
+  seFue?: boolean;
 }
 
 export interface Sala {
@@ -38,6 +43,10 @@ export interface Sala {
   partida: Estado | null;
   /** Cuándo fue el último cambio de la partida: de ahí corren los relojes. */
   desde: number;
+  /** Cuántos partidos se jugaron en esta mesa, contando el actual. */
+  numero?: number;
+  /** Alguien pidió revancha: desde cuándo, y la semilla del partido que viene. */
+  revancha?: { desde: number; semilla: number } | null;
 }
 
 export class Rechazo extends Error {
@@ -68,6 +77,7 @@ export function entrar(sala: Sala, ficha: string, nombre: string, ahora: number)
   const conocida = sala.personas.find((p) => p.ficha === ficha);
   if (conocida) {
     conocida.ausenteDesde = null;
+    conocida.seFue = false;
   } else {
     if (sala.partida) throw new Rechazo('empezada');
     if (sala.personas.length >= sala.reglas.jugadores) throw new Rechazo('llena');
@@ -82,6 +92,7 @@ export function desconectar(sala: Sala, ficha: string, ahora: number): void {
   const persona = sala.personas.find((p) => p.ficha === ficha);
   if (persona) persona.ausenteDesde ??= ahora;
   repartirSiEstanListos(sala, ahora);
+  revanchaSiEstanListos(sala, ahora);
 }
 
 /** Nombres en orden de asiento: las personas y, en los lugares que sobran, el sistema. */
@@ -100,6 +111,29 @@ function lugaresDe(sala: Sala): Lugar[] {
 const enJuego = (sala: Sala): Persona[] =>
   sala.personas.filter((_, asiento) => !sala.partida!.jugadores[asiento]!.eliminado);
 
+/**
+ * Se puede pedir revancha: terminó el partido, o quedaron afuera todas las personas
+ * (ahí la mesa no sigue jugando sola).
+ */
+const terminado = (sala: Sala): boolean =>
+  !!sala.partida && (sala.partida.fase === 'fin-partido' || enJuego(sala).length === 0);
+
+/** El partido nuevo, con la misma gente. Quien se fue a propósito libera el lugar. */
+function darRevancha(sala: Sala, ahora: number): void {
+  const { semilla } = sala.revancha!;
+  sala.revancha = null;
+  sala.personas = sala.personas.filter((p) => !p.seFue);
+  sala.numero = (sala.numero ?? 1) + 1;
+  avanzar(sala, crearPartido(sala.reglas, semilla), ahora);
+}
+
+/** Arranca sin esperar el reloj si ya la pidieron todas las personas conectadas. */
+function revanchaSiEstanListos(sala: Sala, ahora: number): void {
+  if (!sala.revancha || !terminado(sala)) return;
+  const presentes = sala.personas.filter((p) => p.ausenteDesde === null);
+  if (presentes.length > 0 && presentes.every((p) => p.listo)) darRevancha(sala, ahora);
+}
+
 function avanzar(sala: Sala, estado: Estado, ahora: number): void {
   sala.partida = estado;
   sala.desde = ahora;
@@ -114,7 +148,7 @@ function repartirSiEstanListos(sala: Sala, ahora: number): void {
   }
 }
 
-/** Un pedido de alguien que ya entró. `semilla` solo se usa al empezar. */
+/** Un pedido de alguien que ya entró. `semilla` solo se usa al empezar y al pedir revancha. */
 export function pedir(sala: Sala, ficha: string, pedido: Pedido, ahora: number, semilla: number): void {
   const asiento = sala.personas.findIndex((p) => p.ficha === ficha);
   const persona = sala.personas[asiento];
@@ -124,6 +158,7 @@ export function pedir(sala: Sala, ficha: string, pedido: Pedido, ahora: number, 
   switch (pedido.tipo) {
     case 'empezar':
       if (!anfitrion || sala.partida) throw new Rechazo('invalido');
+      sala.numero = 1;
       avanzar(sala, crearPartido(sala.reglas, semilla), ahora);
       return;
     case 'jugada': {
@@ -143,14 +178,19 @@ export function pedir(sala: Sala, ficha: string, pedido: Pedido, ahora: number, 
       repartirSiEstanListos(sala, ahora);
       return;
     case 'revancha':
-      if (!anfitrion || sala.partida?.fase !== 'fin-partido') throw new Rechazo('invalido');
-      sala.partida = null;
-      sala.personas = sala.personas.filter((p) => p.ausenteDesde === null);
+      if (!terminado(sala)) throw new Rechazo('invalido');
+      persona.listo = true;
+      sala.revancha ??= { desde: ahora, semilla };
+      revanchaSiEstanListos(sala, ahora);
       return;
     case 'salir':
       // Antes de empezar libera el lugar; con la partida empezada queda para el sistema.
-      if (sala.partida) persona.ausenteDesde ??= ahora - TIEMPOS.reconexion;
-      else sala.personas.splice(asiento, 1);
+      if (sala.partida) {
+        persona.seFue = true;
+        persona.ausenteDesde ??= ahora - TIEMPOS.reconexion;
+        repartirSiEstanListos(sala, ahora);
+        revanchaSiEstanListos(sala, ahora);
+      } else sala.personas.splice(asiento, 1);
       return;
     default:
       throw new Rechazo('invalido');
@@ -160,9 +200,10 @@ export function pedir(sala: Sala, ficha: string, pedido: Pedido, ahora: number, 
 /** A qué hora le toca actuar solo al servidor; null si hay que esperar a alguien. */
 export function plazoDe(sala: Sala): number | null {
   const { partida } = sala;
-  if (!partida || partida.fase === 'fin-partido') return null;
-  // Sin nadie mirando, o sin personas en juego, la mesa queda quieta.
-  if (!sala.personas.some((p) => p.ausenteDesde === null) || enJuego(sala).length === 0) return null;
+  if (!partida) return null;
+  // Sin nadie mirando la mesa queda quieta.
+  if (!sala.personas.some((p) => p.ausenteDesde === null)) return null;
+  if (terminado(sala)) return sala.revancha ? sala.revancha.desde + TIEMPOS.revancha : null;
   const listo = sala.desde + pausaDe(partida);
   if (partida.fase === 'fin-mano') return listo + TIEMPOS.finDeMano;
   const persona = sala.personas[partida.turno!];
@@ -176,6 +217,10 @@ export function vencer(sala: Sala, ahora: number, mundos = 120): boolean {
   const plazo = plazoDe(sala);
   if (plazo === null || ahora < plazo) return false;
   const partida = sala.partida!;
+  if (terminado(sala)) {
+    darRevancha(sala, ahora);
+    return true;
+  }
   const jugada =
     partida.fase === 'fin-mano'
       ? ({ tipo: 'repartir' } as const)
@@ -201,5 +246,10 @@ export function avisoPara(sala: Sala, ficha: string, ahora: number): Aviso | nul
     lugares: [...lugares.slice(yo), ...lugares.slice(0, yo)],
     anfitrion,
     quedan: plazo === null ? null : Math.max(0, plazo - ahora),
+    numero: sala.numero ?? 1,
+    // Con el orden de `lugares`: quién ya pidió revancha.
+    ...(terminado(sala) && {
+      revancha: lugares.map((_, i) => sala.personas[(yo + i) % lugares.length]?.listo === true),
+    }),
   };
 }
