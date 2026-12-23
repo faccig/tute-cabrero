@@ -5,19 +5,23 @@ import { guardarPartido, type Ajustes } from './guardado';
 import { sonar } from './sonido';
 import { YO } from './textos';
 
+export const PAUSA_DE_BAZA = 2600;
+
 /** Milisegundos para mirar lo que acaba de pasar, antes de seguir. */
 function pausaDe(estado: Estado): number {
   const hay = (tipo: string) => estado.eventos.some((e) => e.tipo === tipo);
   if (hay('canto')) return 2000;
-  if (hay('baza')) return 1600;
+  if (hay('baza')) return PAUSA_DE_BAZA;
   if (hay('reparto')) return 900;
   return 0;
 }
 
 const PENSAR = 750;
 
-export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajustes: Ajustes) {
-  const factor = ajustes.velocidad === 'rapida' ? 0.4 : 1;
+export const factorDe = (ajustes: Ajustes): number => (ajustes.velocidad === 'rapida' ? 0.4 : 1);
+
+export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajustes: Ajustes, detenido: boolean) {
+  const factor = factorDe(ajustes);
   /** El último estado cuya pausa ya terminó. */
   const [asentado, setAsentado] = useState<Estado | null>(null);
   const enPausa = pausaDe(estado) > 0 && asentado !== estado;
@@ -37,7 +41,7 @@ export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajust
 
   useEffect(() => {
     const { turno } = estado;
-    if (enPausa || estado.fase !== 'jugando' || turno === null || turno === YO) return;
+    if (detenido || enPausa || estado.fase !== 'jugando' || turno === null || turno === YO) return;
     const rival = new Worker(new URL('./rival.worker.ts', import.meta.url), { type: 'module' });
     let jugada: Jugada | null = null;
     let pensado = false;
@@ -57,7 +61,7 @@ export function usePartida(estado: Estado, alCambiar: (e: Estado) => void, ajust
       clearTimeout(t);
       rival.terminate();
     };
-  }, [estado, enPausa, factor, alCambiar]);
+  }, [estado, detenido, enPausa, factor, alCambiar]);
 
   return { enPausa };
 }
