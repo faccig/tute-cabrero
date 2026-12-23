@@ -26,6 +26,16 @@ export type Aviso =
   /**
    * La mesa vista desde tu lugar: vos sos siempre el asiento 0.
    * `quedan`: milisegundos hasta que el sistema juegue solo (null si no corre el reloj).
+   * `numero`: cuál partido de la mesa es.
+   * `revancha`: solo si se puede pedir; quién ya la pidió, en el orden de `lugares`.
    */
-  | { tipo: 'partida'; vista: Vista; lugares: Lugar[]; anfitrion: boolean; quedan: number | null }
+  | {
+      tipo: 'partida';
+      vista: Vista;
+      lugares: Lugar[];
+      anfitrion: boolean;
+      quedan: number | null;
+      numero: number;
+      revancha?: boolean[];
+    }
   | { tipo: 'error'; motivo: Motivo };

@@ -158,3 +158,69 @@ describe('salas abiertas', () => {
     expect(sala.personas.map((p) => p.nombre)).toEqual(['Ana']);
   });
 });
+
+describe('revancha', () => {
+  /** Deja la partida terminada sin jugarla entera. */
+  const terminada = (sala: Sala): Sala => {
+    pedir(sala, 'f0', { tipo: 'empezar' }, 0, 3);
+    sala.partida = { ...sala.partida!, fase: 'fin-partido', turno: null, ganadores: [0] };
+    return sala;
+  };
+  const revancha = (sala: Sala, ficha: string, ahora = 1000) => pedir(sala, ficha, { tipo: 'revancha' }, ahora, 9);
+
+  it('no se puede pedir con el partido sin terminar', () => {
+    const sala = mesa();
+    pedir(sala, 'f0', { tipo: 'empezar' }, 0, 3);
+    expect(() => revancha(sala, 'f0')).toThrow(Rechazo);
+    expect(partida(sala, 'f0').revancha).toBeUndefined();
+  });
+
+  it('arranca cuando la piden todos, con la misma gente en los mismos lugares', () => {
+    const sala = terminada(mesa());
+    revancha(sala, 'f1');
+    expect(sala.partida!.fase).toBe('fin-partido');
+    expect(partida(sala, 'f0').revancha).toEqual([false, true, false, false]);
+    expect(partida(sala, 'f1').revancha).toEqual([true, false, false, false]);
+    revancha(sala, 'f0');
+    expect(sala.partida!.fase).toBe('jugando');
+    expect(partida(sala, 'f0').numero).toBe(2);
+    expect(sala.personas.map((p) => p.nombre)).toEqual(['Gustavo', 'Ana']);
+  });
+
+  it('arranca igual a los 30 segundos, sin dejar afuera a quien no contestó', () => {
+    const sala = terminada(mesa());
+    revancha(sala, 'f1');
+    expect(plazoDe(sala)).toBe(1000 + TIEMPOS.revancha);
+    expect(vencer(sala, plazoDe(sala)!, 3)).toBe(true);
+    expect(sala.partida!.fase).toBe('jugando');
+    expect(sala.personas).toHaveLength(2);
+  });
+
+  it('quien sale de la mesa deja el lugar al sistema, aunque sea quien la armó', () => {
+    const sala = terminada(mesa());
+    revancha(sala, 'f1');
+    pedir(sala, 'f0', { tipo: 'salir' }, 2000, 0);
+    expect(sala.partida!.fase).toBe('jugando');
+    expect(partida(sala, 'f1').lugares.filter((l) => l.sistema)).toHaveLength(3);
+  });
+
+  it('a quien se le cortó la señal se le guarda el lugar', () => {
+    const sala = terminada(mesa());
+    desconectar(sala, 'f0', 500);
+    revancha(sala, 'f1');
+    expect(sala.partida!.fase).toBe('jugando');
+    entrar(sala, 'f0', 'Gustavo', 3000);
+    expect(partida(sala, 'f0').numero).toBe(2);
+  });
+
+  it('se puede pedir si quedaron afuera todas las personas y sobra gente del sistema', () => {
+    const sala = mesa(['Gustavo']);
+    pedir(sala, 'f0', { tipo: 'empezar' }, 0, 3);
+    const jugadores = sala.partida!.jugadores.map((j, i) => (i === 0 ? { ...j, eliminado: true } : j));
+    sala.partida = { ...sala.partida!, fase: 'fin-mano', turno: null, jugadores };
+    expect(plazoDe(sala)).toBeNull();
+    revancha(sala, 'f0');
+    expect(sala.partida!.fase).toBe('jugando');
+    expect(sala.partida!.jugadores.every((j) => !j.eliminado)).toBe(true);
+  });
+});
