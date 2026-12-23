@@ -17,6 +17,7 @@
  * `npx playwright codegen https://tu-sitio-de-staging`
  */
 import { expect, test, type Page } from '@playwright/test';
+import { crearPartido } from '../src/motor';
 
 /** Los pasos que varias pruebas comparten se escriben una vez, como funciones. */
 async function empezarPartido(page: Page, jugadores: 3 | 4 | 5) {
@@ -90,6 +91,31 @@ test('el primer toque levanta la carta y el segundo la juega', async ({ page }) 
   await carta.click();
   await expect(todas).toHaveCount(9);
   await expect(page.getByRole('button', { name: nombre, exact: true })).toHaveCount(0);
+});
+
+test('el cartel de tu canto se lee y no se sale de la pantalla', async ({ page }) => {
+  // Para probar algo que depende de las cartas, conviene preparar la situación en
+  // vez de jugar hasta que aparezca. Acá se arma un partido donde ya ganaste una
+  // baza y tenés rey y caballo de copa, y se deja guardado como si fuera tuyo.
+  const partido = crearPartido({ jugadores: 5, derrotas: 4 }, 7);
+  const manos = partido.mano.cartas;
+  for (const [i, buscada] of (['copa-12', 'copa-11'] as const).entries()) {
+    const otro = manos.find((m) => m.includes(buscada))!;
+    [otro[otro.indexOf(buscada)], manos[0]![i]] = [manos[0]![i]!, buscada];
+  }
+  partido.turno = 0;
+  partido.mano.puedeCantar = true;
+  await page.addInitScript((p) => localStorage.setItem('tute.partido', p), JSON.stringify(partido));
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continuar partido' }).click();
+  await page.getByRole('button', { name: 'Cantar veinte en copa' }).click();
+
+  const cartel = page.getByText('¡Veinte en copa!');
+  await expect(cartel).toBeVisible();
+  // `toHaveCSS` mira el estilo final; `toBeInViewport`, que esté dentro de la pantalla.
+  await expect(cartel).toHaveCSS('color', 'rgb(44, 29, 16)');
+  await expect(cartel).toBeInViewport({ ratio: 1 });
 });
 
 test('al recargar la página, el partido sigue donde estaba', async ({ page }) => {
