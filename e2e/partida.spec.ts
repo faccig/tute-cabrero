@@ -26,6 +26,10 @@ async function empezarPartido(page: Page, jugadores: 3 | 4 | 5) {
   await page.getByRole('button', { name: 'Jugar' }).click();
   await page.getByRole('radio', { name: String(jugadores) }).first().check();
   await page.getByRole('button', { name: 'Empezar' }).click();
+  // De a tres, al repartir se muestra el cambio de cartas y hay que cerrarlo.
+  if (jugadores === 3) {
+    await page.getByRole('dialog', { name: 'Cambio de cartas' }).getByRole('button', { name: 'Seguir' }).click();
+  }
 }
 
 /** Las cartas que se pueden tocar ahora. Primero se ubica la zona, después lo de adentro. */
@@ -53,6 +57,21 @@ for (const jugadores of [3, 4, 5] as const) {
     await expect(cartas).toHaveCount({ 3: 13, 4: 10, 5: 8 }[jugadores]);
   });
 }
+
+test('al llevarse una baza aparece el cartel y el pilón', async ({ page }) => {
+  await empezarPartido(page, 4);
+  // Todavía nadie levantó nada: no tiene que haber ningún pilón.
+  const pilones = page.getByRole('img', { name: /levantadas?$/ });
+  await expect(pilones).toHaveCount(0);
+
+  await expect(page.getByText('Te toca')).toBeVisible();
+  await cartasJugables(page).first().click();
+  await cartasJugables(page).first().click();
+
+  // El cartel dura un par de segundos; `expect` lo atrapa mientras está.
+  await expect(page.getByText(/Se la lleva|Te llevás la baza/)).toBeVisible();
+  await expect(pilones.first()).toBeVisible();
+});
 
 test('el primer toque levanta la carta y el segundo la juega', async ({ page }) => {
   await empezarPartido(page, 4);

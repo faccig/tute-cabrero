@@ -5,13 +5,13 @@ import { CartaSvg, Dorso, IconoPalo } from './Cartas';
 import { FinDeMano, FinDePartido } from './Fin';
 import type { Ajustes } from './guardado';
 import { nombreDe, nombreDeCanto, nombreDeCarta, YO } from './textos';
-import { usePartida } from './usePartida';
+import { factorDe, PAUSA_DE_BAZA, usePartida } from './usePartida';
 
 type Punto = [x: number, y: number];
 
 /** Lugar de cada rival (en % de la mesa), empezando por el de tu derecha. */
 const LUGARES: Record<number, Punto[]> = {
-  2: [[81, 19], [19, 19]],
+  2: [[81, 24], [19, 24]],
   3: [[84, 36], [50, 13], [16, 36]],
   4: [[85, 47], [71, 14], [29, 14], [15, 47]],
 };
@@ -39,13 +39,34 @@ function Porotos({ derrotas, limite }: { derrotas: number; limite: number }) {
   );
 }
 
-function Jugador({ vista, asiento, limite }: { vista: Vista; asiento: number; limite: number }) {
+/** El pilón de cartas levantadas: se ve quién hizo bazas, no cuántos puntos. */
+function Pilon({ bazas }: { bazas: number }) {
+  if (bazas === 0) return null;
+  return (
+    <span className="pilon" role="img" aria-label={`${bazas} ${bazas === 1 ? 'baza levantada' : 'bazas levantadas'}`}>
+      {Array.from({ length: Math.min(bazas, 8) }, (_, i) => (
+        <span key={i} className="dorso" style={{ translate: `${i * 2}px ${i * -3}px`, rotate: `${i % 2 ? 7 : -5}deg` }} />
+      ))}
+    </span>
+  );
+}
+
+interface PropsJugador {
+  vista: Vista;
+  asiento: number;
+  limite: number;
+  bazas: number;
+  gana: boolean;
+}
+
+function Jugador({ vista, asiento, limite, bazas, gana }: PropsJugador) {
   const { mano } = vista;
   const { derrotas, eliminado } = vista.jugadores[asiento]!;
   const canto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === asiento);
-  const clases = ['jugador', asiento === YO ? 'yo' : '', vista.turno === asiento ? 'turno' : '', eliminado ? 'afuera' : ''];
+  const clases = ['jugador', asiento === YO ? 'yo' : '', vista.turno === asiento ? 'turno' : '', eliminado ? 'afuera' : '', gana ? 'gana-baza' : ''];
   return (
     <section className={clases.join(' ')} aria-label={`Jugador ${nombreDe(asiento)}`}>
+      <Pilon bazas={bazas} />
       <div className="ficha">
         <strong>{nombreDe(asiento)}</strong>
         <Porotos derrotas={derrotas} limite={limite} />
@@ -91,7 +112,7 @@ function Aviso({ vista }: { vista: Vista }) {
   if (mano.bazas.length > 0 || mano.mesa.length === mano.activos.length) return null;
   const lineas = mano.cambios.map(
     (c) =>
-      `${nombreDe(c.jugador)} ${c.jugador === YO ? 'cambiaste' : 'cambió'} el ${nombreDeCarta(c.entrega)} por ${
+      `${c.jugador === YO ? 'Cambiaste' : `${nombreDe(c.jugador)} cambió`} el ${nombreDeCarta(c.entrega)} por ${
         c.recibe ? `el ${nombreDeCarta(c.recibe)}` : 'la que sobraba'
       }.`,
   );
@@ -110,6 +131,50 @@ function Aviso({ vista }: { vista: Vista }) {
   );
 }
 
+/** Los cambios del arranque, con las cartas a la vista, hasta que tocás "Seguir". */
+function Cambios({ vista, alSeguir }: { vista: Vista; alSeguir: () => void }) {
+  return (
+    <div className="velo">
+      <div className="papel" role="dialog" aria-label="Cambio de cartas">
+        <h2>Cambio de cartas</h2>
+        {vista.mano.cambios.map((c) => (
+          <div key={c.entrega} className="cambio">
+            <p>
+              <strong>{c.jugador === YO ? 'Vos cambiaste' : `${nombreDe(c.jugador)} cambió`}</strong>
+            </p>
+            <div className="trueque">
+              <figure>
+                <div role="img" aria-label={nombreDeCarta(c.entrega)}>
+                  <CartaSvg carta={c.entrega} />
+                </div>
+                <figcaption>deja</figcaption>
+              </figure>
+              <span className="flecha" aria-hidden="true">
+                ⇄
+              </span>
+              <figure>
+                {c.recibe ? (
+                  <div role="img" aria-label={nombreDeCarta(c.recibe)}>
+                    <CartaSvg carta={c.recibe} />
+                  </div>
+                ) : (
+                  <div role="img" aria-label="Carta boca abajo">
+                    <span className="dorso grande" />
+                  </div>
+                )}
+                <figcaption>se lleva</figcaption>
+              </figure>
+            </div>
+          </div>
+        ))}
+        <button type="button" onClick={alSeguir}>
+          Seguir
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface Props {
   estado: Estado;
   ajustes: Ajustes;
@@ -119,19 +184,44 @@ interface Props {
 }
 
 export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props) {
-  const { enPausa } = usePartida(estado, alCambiar, ajustes);
   const vista = vistaDe(estado, YO);
   const { mano } = vista;
+  /** Número de la mano cuyos cambios ya viste. */
+  const [cambioVisto, setCambioVisto] = useState(0);
+  const mostrarCambios =
+    mano.cambios.length > 0 && mano.bazas.length === 0 && mano.mesa.length === 0 && cambioVisto !== mano.numero;
+  const { enPausa } = usePartida(estado, alCambiar, ajustes, mostrarCambios);
   const total = vista.reglas.jugadores;
   const angosta = usePantallaAngosta();
   const [elegida, setElegida] = useState<Carta | null>(null);
   const [verBaza, setVerBaza] = useState(false);
 
-  const meToca = !enPausa && vista.fase === 'jugando' && vista.turno === YO;
+  const meToca = !mostrarCambios && !enPausa && vista.fase === 'jugando' && vista.turno === YO;
   const ultima = mano.bazas[mano.bazas.length - 1];
   // La baza recién ganada queda un momento en la mesa antes de levantarse.
   const recienGanada = enPausa && vista.eventos.some((e) => e.tipo === 'baza');
   const enMesa = recienGanada ? ultima!.jugadas : mano.mesa;
+
+  // Primero se ve la baza completa y quién gana; después las cartas viajan hasta esa persona.
+  const [recogida, setRecogida] = useState<number | null>(null);
+  const numeroDeBaza = mano.numero * 100 + mano.bazas.length;
+  const recogiendo = recienGanada && recogida === numeroDeBaza;
+  const factor = factorDe(ajustes);
+  useEffect(() => {
+    if (!recienGanada) return;
+    const t = setTimeout(() => setRecogida(numeroDeBaza), PAUSA_DE_BAZA * 0.65 * factor);
+    return () => clearTimeout(t);
+  }, [recienGanada, numeroDeBaza, factor]);
+
+  // La baza que todavía está en la mesa no cuenta en el pilón.
+  const levantadas = recienGanada ? mano.bazas.slice(0, -1) : mano.bazas;
+  const propsDe = (asiento: number) => ({
+    vista,
+    asiento,
+    limite: vista.reglas.derrotas,
+    bazas: levantadas.filter((b) => b.ganador === asiento).length,
+    gana: recienGanada && ultima!.ganador === asiento,
+  });
 
   const cartas = ordenar(mano.misCartas, mano.triunfo);
   const porFila = angosta && cartas.length > 7 ? Math.ceil(cartas.length / 2) : cartas.length;
@@ -144,7 +234,7 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
   };
 
   let mensaje = '';
-  if (recienGanada) mensaje = ultima!.ganador === YO ? 'Te llevás la baza' : `La baza es de ${nombreDe(ultima!.ganador)}`;
+  if (recienGanada) mensaje = '';
   else if (meToca) mensaje = elegida ? 'Tocá de nuevo para jugarla' : 'Te toca';
   else if (vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
 
@@ -168,16 +258,16 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
 
       <div className="pano">
         {Array.from({ length: total - 1 }, (_, i) => i + 1).map((a) => (
-          <div key={a} className="lugar" style={enPosicion(lugarDe(a, total))}>
-            <Jugador vista={vista} asiento={a} limite={vista.reglas.derrotas} />
+          <div key={a} className={Math.abs(lugarDe(a, total)[0] - 50) > 25 ? 'lugar costado' : 'lugar'} style={enPosicion(lugarDe(a, total))}>
+            <Jugador {...propsDe(a)} />
           </div>
         ))}
         <div role="group" aria-label="Cartas en la mesa">
           {enMesa.map((j) => (
             <div
               key={j.carta}
-              className={recienGanada && ultima!.ganador === j.jugador ? 'jugada gana' : 'jugada'}
-              style={enLaBaza(j.jugador, total)}
+              className={['jugada', recienGanada && ultima!.ganador === j.jugador ? 'gana' : '', recogiendo ? 'recogida' : ''].join(' ')}
+              style={recogiendo ? enPosicion(lugarDe(ultima!.ganador, total)) : enLaBaza(j.jugador, total)}
               role="img"
               aria-label={`${nombreDeCarta(j.carta)}, de ${nombreDe(j.jugador)}`}
             >
@@ -185,11 +275,16 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
             </div>
           ))}
         </div>
+        {recienGanada && (
+          <p className="cartel" role="status">
+            {ultima!.ganador === YO ? '¡Te llevás la baza!' : `Se la lleva ${nombreDe(ultima!.ganador)}`}
+          </p>
+        )}
         <Aviso vista={vista} />
       </div>
 
       <div className="mi-barra">
-        <Jugador vista={vista} asiento={YO} limite={vista.reglas.derrotas} />
+        <Jugador {...propsDe(YO)} />
         <p className="mensaje" aria-live="polite">
           {mensaje}
         </p>
@@ -230,6 +325,8 @@ export function Mesa({ estado, ajustes, alCambiar, alSalir, alTerminar }: Props)
           </div>
         ))}
       </div>
+
+      {mostrarCambios && <Cambios vista={vista} alSeguir={() => setCambioVisto(mano.numero)} />}
 
       {verBaza && ultima && (
         <div className="velo" onClick={() => setVerBaza(false)}>

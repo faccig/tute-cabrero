@@ -116,6 +116,37 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .yo .globo { top: auto; bottom: 100%; left: 0; }
 .jugada { position: absolute; width: var(--carta); transform: translate(-50%, -50%); animation: caer 0.25s ease-out; }
 .jugada.gana { z-index: 2; filter: drop-shadow(0 0 8px var(--dorado)); }
+.jugada { transition: left 0.45s ease-in, top 0.45s ease-in, scale 0.45s, opacity 0.45s ease-in; }
+.jugada.recogida { scale: 0.45; opacity: 0.15; z-index: 2; }
+.cartel {
+  position: absolute;
+  left: 50%;
+  top: 64%;
+  translate: -50% -50%;
+  z-index: 3;
+  margin: 0;
+  white-space: nowrap;
+  background: var(--dorado);
+  border: 2px solid var(--tinta);
+  border-radius: 20px;
+  padding: 6px 16px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  box-shadow: 0 4px 12px #0008;
+  animation: aparecer 0.25s ease-out;
+}
+.gana-baza .ficha { background: var(--dorado); border-color: var(--tinta); box-shadow: 0 0 14px 6px var(--dorado); animation: latir 0.6s ease-in-out 3; }
+.pilon { position: absolute; top: 8px; right: calc(100% + 3px); width: 21px; height: 32px; }
+.pilon .dorso { position: absolute; left: -6px; top: 0; margin: 0; width: 21px; height: 32px; box-shadow: 0 1px 3px #000a; }
+/* A los costados va arriba del nombre, para que no lo tapen las cartas de la baza. */
+.costado .pilon { top: auto; bottom: calc(100% + 2px); right: auto; left: calc(50% - 8px); }
+.yo .pilon { right: auto; left: calc(100% + 8px); }
+.yo .pilon { top: 14px; }
+.cambio p { margin: 0 0 6px; }
+.trueque { display: flex; justify-content: center; align-items: center; gap: 16px; }
+.trueque figure { margin: 0; width: 70px; }
+.flecha { font-size: 2rem; }
+.dorso.grande { display: block; width: 70px; height: 107px; margin: 0; }
 .carta-svg { display: block; width: 100%; font-family: Georgia, serif; }
 .aviso {
   position: absolute;
@@ -168,6 +199,7 @@ th, td { padding: 4px; border-bottom: 1px solid #0003; }
   .ficha { font-size: 1rem; }
 }
 @keyframes caer { from { opacity: 0; scale: 1.25; } }
+@keyframes latir { 50% { scale: 1.15; } }
 @keyframes aparecer { from { opacity: 0; scale: 0.6; } }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
