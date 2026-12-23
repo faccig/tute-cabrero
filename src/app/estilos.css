@@ -105,7 +105,10 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   top: 100%;
   z-index: 3;
   margin: 2px 0 0;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 44vw;
+  text-align: center;
+  color: var(--tinta);
   background: white;
   border: 2px solid var(--tinta);
   border-radius: 12px;
@@ -113,7 +116,10 @@ header { display: flex; justify-content: space-between; align-items: center; gap
   font-weight: 700;
   animation: aparecer 0.25s ease-out;
 }
-.yo .globo { top: auto; bottom: 100%; left: 0; }
+.lugar:has(.globo) { z-index: 4; }
+.izquierda .globo { left: 0; }
+.derecha .globo { right: 0; }
+.globo.propio { position: static; display: inline-block; max-width: 100%; margin: 0; }
 .jugada { position: absolute; width: var(--carta); transform: translate(-50%, -50%); animation: caer 0.25s ease-out; }
 .jugada.gana { z-index: 2; filter: drop-shadow(0 0 8px var(--dorado)); }
 .jugada { transition: left 0.45s ease-in, top 0.45s ease-in, scale 0.45s, opacity 0.45s ease-in; }
