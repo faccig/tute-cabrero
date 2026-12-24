@@ -149,4 +149,8 @@ test('se puede jugar una mano entera hasta el resumen', async ({ page }) => {
   }
 
   await expect(resumen.or(fin)).toContainText(/Pierde|Perdiste/);
+  // Cada fila explica por qué esa persona se salvó o perdió.
+  await expect(resumen.or(fin).getByRole('rowheader').first()).toContainText(
+    /ganaste|ganó|medio|cont|cuenta|puntos|empate|capote|bazas|tute/,
+  );
 });
