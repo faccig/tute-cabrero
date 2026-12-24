@@ -24,7 +24,7 @@ async function empezarPartido(page: Page, jugadores: 3 | 4 | 5) {
   // `semilla` es un truco de ESTE juego para que salgan siempre las mismas cartas.
   // En otro sistema, el equivalente es preparar datos conocidos antes de probar.
   await page.goto('/?semilla=7');
-  await page.getByRole('button', { name: 'Jugar' }).click();
+  await page.getByRole('button', { name: 'Jugar', exact: true }).click();
   await page.getByRole('radio', { name: String(jugadores) }).first().check();
   await page.getByRole('button', { name: 'Empezar' }).click();
   // De a tres, al repartir se muestra el cambio de cartas y hay que cerrarlo.

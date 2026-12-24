@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { numeroDe, paloDe, type Canto, type Carta, type MotivoDerrota, type OpcionDeCanto, type ResultadoMano } from '../motor';
+import { numeroDe, paloDe, type Canto, type Carta, type Palo, type MotivoDerrota, type OpcionDeCanto, type ResultadoMano } from '../motor';
 
 /** Vos sos el asiento 0; los rivales, los que siguen hacia tu derecha. */
 export const YO = 0;
@@ -63,4 +63,19 @@ export function papelEnLaMano(
   if (perdio) return 'del medio';
   const aMas = propios === Math.max(...todos);
   return `${vos ? 'ganaste' : 'ganó'} a ${aMas ? 'más' : 'menos'}`;
+}
+
+/**
+ * Por qué no se puede tirar `carta`. No decide nada: lo deduce de las cartas que
+ * el motor sí deja tirar.
+ */
+export function porQueNo(carta: Carta, jugables: readonly Carta[], salida: Carta, triunfo: Palo): string {
+  const palo = paloDe(salida);
+  // Si todo lo jugable es del palo de salida, lo tenés y hay que seguirlo.
+  if (jugables.every((c) => paloDe(c) === palo)) {
+    return paloDe(carta) === palo ? `Tenés que matar: tirá una más alta de ${palo}.` : `Tenés que seguir a ${palo}.`;
+  }
+  return paloDe(carta) === triunfo
+    ? 'Tenés que tirar un triunfo que gane.'
+    : `No tenés ${palo}: tenés que matar con triunfo.`;
 }

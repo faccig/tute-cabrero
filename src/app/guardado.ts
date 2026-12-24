@@ -58,6 +58,13 @@ export interface EnLinea {
 }
 
 const CLAVE_EN_LINEA = 'tute.enlinea';
+const CLAVE_TUTORIAL = 'tute.tutorial';
+
+/** Se ofrece aprender solo a quien no dejó ningún rastro de haber jugado. */
+export const esPrimeraVez = (): boolean =>
+  [CLAVE_TUTORIAL, CLAVE_PARTIDO, CLAVE_AJUSTES, CLAVE_EN_LINEA].every((c) => leer(c) === null);
+
+export const noOfrecerMas = (): void => escribir(CLAVE_TUTORIAL, true);
 
 export function leerEnLinea(): EnLinea {
   const datos = { nombre: '', ficha: '', mesa: '', ...(leer(CLAVE_EN_LINEA) as Partial<EnLinea> | null) };

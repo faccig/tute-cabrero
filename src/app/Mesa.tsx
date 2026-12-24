@@ -1,11 +1,12 @@
 /** La mesa: rivales alrededor, la baza en el centro y tus cartas abajo. */
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { fuerza, paloDe, PALOS, type Carta, type Jugada as Accion, type Vista } from '../motor';
 import { CartaSvg, Dorso, IconoPalo } from './Cartas';
 import { PAUSA_DE_BAZA } from '../red/ritmo';
 import { FinDeMano, FinDePartido, type Revancha, type Salida } from './Fin';
 import type { Ajustes } from './guardado';
-import { nombreDeCanto, nombreDeCarta, useNombre, YO } from './textos';
+import { Ayuda } from './Reglas';
+import { nombreDeCanto, nombreDeCarta, porQueNo, useNombre, YO } from './textos';
 import { factorDe } from './usePartida';
 
 type Punto = [x: number, y: number];
@@ -213,6 +214,11 @@ interface Props {
   /** Hora a la que el sistema juega por vos. */
   limite?: number | null;
   revancha?: Revancha;
+  /** Avisa cuando se abre o se cierra la ayuda, para frenar a los rivales. */
+  alAyudar?: (abierta: boolean) => void;
+  /** Solo en la práctica guiada. */
+  guia?: ReactNode;
+  practica?: { pedida?: Carta; terminada: boolean };
 }
 
 /** Segundos que quedan, solo cuando ya son pocos. */
@@ -241,7 +247,16 @@ export function Mesa(props: Props) {
   const [elegida, setElegida] = useState<Carta | null>(null);
   const [verBaza, setVerBaza] = useState(false);
 
-  const meToca = !mostrarCambios && !enPausa && vista.fase === 'jugando' && vista.turno === YO;
+  const [ayuda, setAyuda] = useState(false);
+  const ayudar = (abierta: boolean) => {
+    setAyuda(abierta);
+    props.alAyudar?.(abierta);
+  };
+  /** Por qué no va la carta que tocaste. Se borra cuando cambia la mesa. */
+  const [motivo, setMotivo] = useState('');
+  useEffect(() => setMotivo(''), [mano.mesa.length, mano.bazas.length, mano.numero]);
+
+  const meToca = !props.practica?.terminada && !mostrarCambios && !enPausa && vista.fase === 'jugando' && vista.turno === YO;
   const ultima = mano.bazas[mano.bazas.length - 1];
   // La baza recién ganada queda un momento en la mesa antes de levantarse.
   const recienGanada = enPausa && vista.eventos.some((e) => e.tipo === 'baza');
@@ -274,6 +289,13 @@ export function Mesa(props: Props) {
   const filas = [cartas.slice(0, porFila), cartas.slice(porFila)].filter((f) => f.length > 0);
 
   const tocar = (carta: Carta) => {
+    if (!vista.cartasJugables.includes(carta)) {
+      setElegida(null);
+      return setMotivo(porQueNo(carta, vista.cartasJugables, mano.mesa[0]!.carta, mano.triunfo));
+    }
+    const pedida = props.practica?.pedida;
+    if (pedida && carta !== pedida) return setMotivo(`En este paso tirá el ${nombreDeCarta(pedida)}.`);
+    setMotivo('');
     if (elegida !== carta) return setElegida(carta);
     setElegida(null);
     alJugar({ tipo: 'jugar', jugador: YO, carta });
@@ -281,8 +303,8 @@ export function Mesa(props: Props) {
 
   let mensaje = '';
   if (recienGanada) mensaje = '';
-  else if (meToca) mensaje = `${elegida ? 'Tocá de nuevo para jugarla' : 'Te toca'}${apuro ? ` · ${apuro} s` : ''}`;
-  else if (vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
+  else if (meToca) mensaje = `${motivo || (elegida ? 'Tocá de nuevo para jugarla' : 'Te toca')}${apuro ? ` · ${apuro} s` : ''}`;
+  else if (!props.practica?.terminada && vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
 
   const miCanto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === YO);
 
@@ -302,7 +324,11 @@ export function Mesa(props: Props) {
         <button type="button" className="chico" disabled={!ultima} onClick={() => setVerBaza(true)}>
           Última baza
         </button>
+        <button type="button" className="chico" aria-label="Ayuda" onClick={() => ayudar(true)}>
+          ?
+        </button>
       </header>
+      {props.guia}
 
       <div className="pano">
         {Array.from({ length: total - 1 }, (_, i) => i + 1).map((a) => (
@@ -365,7 +391,9 @@ export function Mesa(props: Props) {
                 className={['carta', elegida === c ? 'elegida' : '', meToca && !vista.cartasJugables.includes(c) ? 'apagada' : ''].join(' ')}
                 aria-label={nombreDeCarta(c)}
                 aria-pressed={elegida === c}
-                disabled={!meToca || !vista.cartasJugables.includes(c)}
+                // La que no va sigue respondiendo al toque, para decir por qué.
+                disabled={!meToca}
+                aria-disabled={!meToca || !vista.cartasJugables.includes(c)}
                 onClick={() => tocar(c)}
               >
                 <CartaSvg carta={c} />
@@ -374,6 +402,8 @@ export function Mesa(props: Props) {
           </div>
         ))}
       </div>
+
+      {ayuda && <Ayuda cerrar={() => ayudar(false)} />}
 
       {mostrarCambios && <Cambios vista={vista} alSeguir={cerrarCambios} />}
 
