@@ -1,5 +1,5 @@
 /**
- * La práctica guiada y la invitación de la primera vez.
+ * El tutorial y la invitación de la primera vez.
  *
  * Cada prueba arranca con un navegador limpio, así que para la aplicación es
  * siempre "la primera vez", salvo que la prueba toque algo que quede guardado.
@@ -21,43 +21,47 @@ test('la invitación aparece solo la primera vez y no tapa el juego', async ({ p
   await expect(invitacion).toHaveCount(0);
 });
 
-test('la práctica se puede hacer de punta a punta', async ({ page }) => {
+test('el tutorial se puede hacer de punta a punta', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(() => {
+    localStorage.setItem('tute.ajustes', JSON.stringify({ velocidad: 'rapida', sonido: false }));
+  });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Enseñame' }).click();
+  await page.getByRole('button', { name: 'Aprender a jugar' }).click();
+
+  // Primero se cuenta el objetivo y cómo se suma.
+  await expect(page.getByText('no quedar en el medio')).toBeVisible();
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('button', { name: 'Ver una jugada' }).click();
 
   const guia = page.getByRole('region', { name: 'Práctica' });
-  const carta = (nombre: string) => page.getByRole('button', { name: nombre, exact: true });
-  // La primera vez que se toca, la carta se levanta; la segunda, se juega.
   const tirar = async (nombre: string) => {
-    await carta(nombre).click();
-    await carta(nombre).click();
+    const carta = page.getByRole('button', { name: nombre, exact: true });
+    await carta.click();
+    await carta.click();
   };
-  const siguiente = () => guia.getByRole('button', { name: 'Siguiente' }).click();
 
-  await tirar('As de copa');
-  await expect(guia).toContainText('Ganaste la baza');
-  await siguiente();
+  // Saliendo con el as se pierde, y se puede probar de nuevo.
+  await tirar('As de oro');
+  await expect(guia).toContainText('Seguís en el medio');
+  await guia.getByRole('button', { name: 'Probar de nuevo' }).click();
+  await tirar('4 de copa');
+  await expect(guia).toContainText('¡Zafaste!');
+  await guia.getByRole('button', { name: 'Jugar una mano con Don Cacho' }).click();
 
-  // Una carta apagada no se juega, pero explica por qué. `force` hace el toque
-  // aunque Playwright vea que está deshabilitada.
-  await carta('4 de copa').click({ force: true });
-  await expect(page.getByText('Tenés que matar')).toBeVisible();
-  await carta('As de basto').click({ force: true });
-  await expect(page.getByText('Tenés que seguir a copa.')).toBeVisible();
-  await tirar('Rey de copa');
-  await siguiente();
-
-  await tirar('4 de oro');
-  await siguiente();
-
-  await page.getByRole('button', { name: 'Cantar las cuarenta en oro' }).click();
-  await siguiente();
-
-  await page.getByRole('button', { name: 'Tito', exact: true }).click();
-  await page.getByRole('button', { name: 'Siguiente' }).click();
-  await page.getByRole('button', { name: 'Vos, Tito y Chela' }).click();
-  await page.getByRole('button', { name: 'Siguiente' }).click();
-  await page.getByRole('button', { name: 'Jugar de verdad' }).click();
+  const seguir = guia.getByRole('button', { name: 'Seguir' });
+  await seguir.click();
+  // Cada `tirar` espera sola a que la carta se pueda tocar.
+  await tirar('4 de copa');
+  await tirar('2 de oro');
+  await expect(guia).toContainText('20 puntos más');
+  // El comentario llega con el canto ya hecho.
+  await expect(page.getByText('¡Veinte en basto!')).toBeVisible();
+  await seguir.click();
+  await tirar('3 de basto');
+  await tirar('5 de copa');
+  await expect(guia).toContainText('Eso es el Cabrero');
+  await guia.getByRole('button', { name: 'Jugar en serio' }).click();
   await expect(page.getByRole('heading', { name: 'Nuevo partido' })).toBeVisible();
 });
 

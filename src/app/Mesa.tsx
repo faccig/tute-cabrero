@@ -218,7 +218,7 @@ interface Props {
   alAyudar?: (abierta: boolean) => void;
   /** Solo en la práctica guiada. */
   guia?: ReactNode;
-  practica?: { pedida?: Carta; terminada: boolean };
+  practica?: { pedida?: Carta; quieto: boolean };
 }
 
 /** Segundos que quedan, solo cuando ya son pocos. */
@@ -256,7 +256,7 @@ export function Mesa(props: Props) {
   const [motivo, setMotivo] = useState('');
   useEffect(() => setMotivo(''), [mano.mesa.length, mano.bazas.length, mano.numero]);
 
-  const meToca = !props.practica?.terminada && !mostrarCambios && !enPausa && vista.fase === 'jugando' && vista.turno === YO;
+  const meToca = !props.practica?.quieto && !mostrarCambios && !enPausa && vista.fase === 'jugando' && vista.turno === YO;
   const ultima = mano.bazas[mano.bazas.length - 1];
   // La baza recién ganada queda un momento en la mesa antes de levantarse.
   const recienGanada = enPausa && vista.eventos.some((e) => e.tipo === 'baza');
@@ -304,7 +304,7 @@ export function Mesa(props: Props) {
   let mensaje = '';
   if (recienGanada) mensaje = '';
   else if (meToca) mensaje = `${motivo || (elegida ? 'Tocá de nuevo para jugarla' : 'Te toca')}${apuro ? ` · ${apuro} s` : ''}`;
-  else if (!props.practica?.terminada && vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
+  else if (!props.practica?.quieto && vista.fase === 'jugando' && vista.turno !== null && vista.turno !== YO) mensaje = `Juega ${nombreDe(vista.turno)}`;
 
   const miCanto = vista.eventos.find((e) => e.tipo === 'canto' && e.canto.jugador === YO);
 
@@ -388,7 +388,7 @@ export function Mesa(props: Props) {
               <button
                 key={c}
                 type="button"
-                className={['carta', elegida === c ? 'elegida' : '', meToca && !vista.cartasJugables.includes(c) ? 'apagada' : ''].join(' ')}
+                className={['carta', elegida === c ? 'elegida' : '', meToca && props.practica?.pedida === c ? 'marcada' : '', meToca && !vista.cartasJugables.includes(c) ? 'apagada' : ''].join(' ')}
                 aria-label={nombreDeCarta(c)}
                 aria-pressed={elegida === c}
                 // La que no va sigue respondiendo al toque, para decir por qué.
@@ -426,7 +426,8 @@ export function Mesa(props: Props) {
         </div>
       )}
 
-      {terminado && vista.fase === 'fin-mano' && !afuera && (
+      {/* La práctica cuenta el final a su manera. */}
+      {terminado && !props.practica && vista.fase === 'fin-mano' && !afuera && (
         <FinDeMano vista={vista} alSeguir={alRepartir} esperando={props.esperando} />
       )}
       {terminado && (vista.fase === 'fin-partido' || (afuera && !mirando)) && (

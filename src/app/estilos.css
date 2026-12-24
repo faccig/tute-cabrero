@@ -243,6 +243,17 @@ ul[aria-label] { list-style: none; margin: 0; padding: 0; font-weight: 700; }
 .invitacion div { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 .guia { background: var(--papel); border: 2px solid var(--dorado); border-radius: 10px; padding: 6px 10px; font-size: 0.9rem; line-height: 1.35; text-align: center; }
 .guia p { margin: 0; }
-.guia button { margin-top: 4px; background: var(--dorado); }
-.puntos { font-size: 1.1rem; }
+/* El último selector gana al fondo claro de .chico. */
+.guia .chico { background: var(--dorado); }
+.opciones { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+.marcador { display: flex; justify-content: center; flex-wrap: wrap; column-gap: 12px; list-style: none; margin: 0 0 4px; padding: 0 0 4px; border-bottom: 1px solid #0003; }
+ul.marcador[aria-label] { font-weight: 400; }
+.carta.marcada .carta-svg { filter: drop-shadow(0 0 4px var(--dorado)) drop-shadow(0 0 7px var(--dorado)); }
+.carta.marcada:not(.elegida) { transform: translateY(-8px); }
+.podio, .valores { display: flex; justify-content: center; align-items: flex-end; gap: 8px; }
+.podio li { display: flex; flex-direction: column; border: 2px solid var(--tinta); border-radius: 10px; padding: 8px 12px; font-weight: 400; }
+.podio b { font-size: 1.8rem; }
+.podio .salva { background: #cde8b5; }
+.podio .pierde { background: #f0b9b3; }
+.valores li { width: 52px; }
 button.enlace { background: none; border: 0; padding: 0; text-decoration: underline; font-size: 0.95rem; }
