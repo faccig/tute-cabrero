@@ -1,6 +1,7 @@
 /** Jugar con otras personas: entrar, sala de espera y la mesa que manda el servidor. */
 import { useEffect, useRef, useState } from 'react';
-import type { CantidadJugadores, LimiteDerrotas, Reglas, Vista } from '../motor';
+import type { CantidadJugadores, Carta, LimiteDerrotas, Reglas, Vista } from '../motor';
+import { conCartaTirada } from '../red/anticipo';
 import { codigoNuevo, conectar, type Conexion } from '../red/cliente';
 import type { Aviso, Lugar, Motivo } from '../red/protocolo';
 import { guardarEnLinea, leerEnLinea, type Ajustes } from './guardado';
@@ -182,6 +183,10 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
   const [limite, setLimite] = useState<number | null>(null);
   const [cortado, setCortado] = useState(false);
   const [listo, setListo] = useState(false);
+  /** La carta que acabás de tocar, sobre qué vista, hasta que el servidor conteste. */
+  const [tirada, setTirada] = useState<{ carta: Carta; sobre: Vista } | null>(null);
+  /** La última carta que ya sonó al tocarla. */
+  const sonada = useRef<Carta | null>(null);
 
   useEffect(() => {
     conexion.current = conectar({
@@ -189,9 +194,14 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
       ...ingreso,
       nombre,
       ficha,
-      alCorte: setCortado,
+      alCorte: (si) => {
+        setCortado(si);
+        // La jugada pudo perderse en el camino: se muestra lo último que confirmó el servidor.
+        if (si) setTirada(null);
+      },
       alAviso: (a) => {
         if (a.tipo === 'error') {
+          setTirada(null);
           if (a.motivo === 'no-existe' && ingreso.deLista) fallar('Esa sala ya no está. Elegí otra.');
           else if (a.motivo !== 'invalido') fallar(ERRORES[a.motivo]);
           return;
@@ -224,7 +234,8 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
   useEffect(() => {
     if (!vista) return;
     setListo(false);
-    if (ajustes.sonido) sonar(vista.eventos);
+    if (ajustes.sonido) sonar(vista.eventos.filter((e) => !(e.tipo === 'carta' && e.carta === sonada.current)));
+    sonada.current = null;
   }, [vista]);
 
   const mandar: Conexion['mandar'] = (p) => conexion.current?.mandar(p);
@@ -281,11 +292,17 @@ function Sala({ ingreso, nombre, ficha, ajustes, fallar, dejar }: PropsSala) {
     <Nombres.Provider value={nombres}>
       <Mesa
         key={numero}
-        vista={vista!}
+        vista={tirada?.sobre === vista ? conCartaTirada(vista!, tirada.carta) : vista!}
         ajustes={ajustes}
         enPausa={enPausa || !alDia}
         cambios={cambios}
-        alJugar={(jugada) => mandar({ tipo: 'jugada', jugada })}
+        alJugar={(jugada) => {
+          mandar({ tipo: 'jugada', jugada });
+          if (jugada.tipo !== 'jugar' || cortado) return;
+          setTirada({ carta: jugada.carta, sobre: vista! });
+          sonada.current = jugada.carta;
+          if (ajustes.sonido) sonar([{ tipo: 'carta', jugador: 0, carta: jugada.carta }]);
+        }}
         alRepartir={() => {
           setListo(true);
           mandar({ tipo: 'seguir' });
