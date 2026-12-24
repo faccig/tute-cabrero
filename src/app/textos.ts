@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { numeroDe, paloDe, type Canto, type Carta, type MotivoDerrota, type OpcionDeCanto } from '../motor';
+import { numeroDe, paloDe, type Canto, type Carta, type MotivoDerrota, type OpcionDeCanto, type ResultadoMano } from '../motor';
 
 /** Vos sos el asiento 0; los rivales, los que siguen hacia tu derecha. */
 export const YO = 0;
@@ -33,4 +33,34 @@ export const MOTIVOS: Record<MotivoDerrota, string> = {
 export function lista(asientos: readonly number[], nombreDe: (asiento: number) => string): string {
   const n = asientos.map(nombreDe);
   return n.length < 2 ? (n[0] ?? '') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`;
+}
+
+/**
+ * Por qué cada uno se salvó o perdió, en pocas palabras. No decide nada: lee el
+ * resultado que ya calculó el motor.
+ */
+export function papelEnLaMano(
+  { motivo, puntos, perdedores }: Pick<ResultadoMano, 'motivo' | 'puntos' | 'perdedores'>,
+  asiento: number,
+): string {
+  const vos = asiento === YO;
+  const propios = puntos[asiento] ?? null;
+  const perdio = perdedores.includes(asiento);
+  const noCuenta = vos ? 'no contás' : 'no cuenta';
+  switch (motivo) {
+    case 'tute':
+      return perdio ? (vos ? 'perdés por el tute' : 'pierde por el tute') : vos ? 'cantaste tute' : 'cantó tute';
+    case 'capote':
+      return perdio ? 'sin bazas' : vos ? 'hiciste capote' : 'hizo capote';
+    case 'capote-con-canto':
+      return perdio ? 'capote con canto' : noCuenta;
+  }
+  if (propios === null) return noCuenta;
+  if (motivo === 'empate') return 'empate';
+  const todos = puntos.filter((p): p is number => p !== null);
+  // Con solo dos en juego no hay "a menos" que salve: el de menos pierde.
+  if (motivo === 'menos-puntos') return propios === Math.max(...todos) ? 'más puntos' : 'menos puntos';
+  if (perdio) return 'del medio';
+  const aMas = propios === Math.max(...todos);
+  return `${vos ? 'ganaste' : 'ganó'} a ${aMas ? 'más' : 'menos'}`;
 }

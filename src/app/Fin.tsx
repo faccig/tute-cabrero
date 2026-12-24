@@ -1,7 +1,7 @@
 /** Resumen de la mano y del partido. */
 import { useEffect, useState } from 'react';
 import type { Vista } from '../motor';
-import { lista, MOTIVOS, nombreDeCanto, useNombre, YO } from './textos';
+import { lista, MOTIVOS, nombreDeCanto, papelEnLaMano, useNombre, YO } from './textos';
 
 function Planilla({ vista }: { vista: Vista }) {
   const { resultado, mano } = vista;
@@ -27,7 +27,10 @@ function Planilla({ vista }: { vista: Vista }) {
         <tbody>
           {mano.activos.map((a) => (
             <tr key={a} className={resultado.perdedores.includes(a) ? 'perdio' : ''}>
-              <th scope="row">{nombreDe(a)}</th>
+              <th scope="row">
+                {nombreDe(a)}
+                <small className="papel-en-mano">{papelEnLaMano(resultado, a)}</small>
+              </th>
               <td>{resultado.puntos[a] ?? 'sin bazas'}</td>
               <td>
                 {mano.cantos
