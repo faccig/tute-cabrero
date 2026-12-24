@@ -49,5 +49,6 @@ describe('vista de un jugador', () => {
         e = aplicar(e, posibles[(semilla + paso) % posibles.length]!);
       }
     }
-  });
+  // Juega miles de manos: en una máquina lenta pasa los 5 s que da Vitest.
+  }, 30_000);
 });
