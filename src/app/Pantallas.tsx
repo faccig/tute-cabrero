@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import type { CantidadJugadores, LimiteDerrotas, Reglas } from '../motor';
 import { IconoPalo } from './Cartas';
 import type { Ajustes } from './guardado';
+import { ReglasCompletas } from './Reglas';
 
 export function Hoja({ titulo, volver, children }: { titulo: string; volver?: () => void; children: ReactNode }) {
   return (
@@ -24,10 +25,13 @@ interface InicioProps {
   hayPartido: boolean;
   continuar: () => void;
   enLinea: boolean;
-  ir: (p: 'nuevo' | 'reglas' | 'ajustes' | 'amigos') => void;
+  ir: (p: 'nuevo' | 'reglas' | 'ajustes' | 'amigos' | 'practica') => void;
+  /** Solo la primera vez: ofrecer la práctica. */
+  invitar: boolean;
+  yaSe: () => void;
 }
 
-export function Inicio({ hayPartido, continuar, enLinea, ir }: InicioProps) {
+export function Inicio({ hayPartido, continuar, enLinea, ir, invitar, yaSe }: InicioProps) {
   return (
     <Hoja titulo="Tute Cabrero">
       <p className="palos">
@@ -35,6 +39,19 @@ export function Inicio({ hayPartido, continuar, enLinea, ir }: InicioProps) {
           <IconoPalo key={p} palo={p} tam={40} />
         ))}
       </p>
+      {invitar && (
+        <aside className="invitacion" aria-label="Primera vez">
+          <p>¿No conocés el Tute Cabrero? Aprendelo jugando.</p>
+          <div>
+            <button type="button" onClick={() => ir('practica')}>
+              Enseñame
+            </button>
+            <button type="button" className="secundario" onClick={yaSe}>
+              Ya sé jugar
+            </button>
+          </div>
+        </aside>
+      )}
       {hayPartido && (
         <button type="button" onClick={continuar}>
           Continuar partido
@@ -48,6 +65,9 @@ export function Inicio({ hayPartido, continuar, enLinea, ir }: InicioProps) {
           Jugar en línea
         </button>
       )}
+      <button type="button" className="secundario" onClick={() => ir('practica')}>
+        Aprender a jugar
+      </button>
       <button type="button" className="secundario" onClick={() => ir('reglas')}>
         Reglas
       </button>
@@ -114,23 +134,7 @@ export function PantallaAjustes({ ajustes, cambiar, volver }: { ajustes: Ajustes
 export function PantallaReglas({ volver }: { volver: () => void }) {
   return (
     <Hoja titulo="Reglas" volver={volver}>
-      <div className="texto">
-        <h2>Cartas</h2>
-        <p>Mazo español de 40. De mayor a menor: as, 3, rey, caballo, sota, 7, 6, 5, 4, 2.</p>
-        <p>Puntos: as 11, tres 10, rey 4, caballo 3, sota 2.</p>
-        <h2>Bazas</h2>
-        <p>Si tenés el palo de salida y podés matar, tenés que matar. Si no tenés el palo y tenés un triunfo que mata, tenés que tirarlo. La última baza suma 10.</p>
-        <h2>Cantos</h2>
-        <p>Rey y caballo de triunfo valen 40; de otro palo, 20. Se canta después de ganar una baza, uno por vez. Los cuatro reyes o los cuatro caballos son tute: ganás la mano.</p>
-        <h2>Quién pierde</h2>
-        <p>Cuentan los que hicieron al menos una baza. Con dos, pierde el de menos puntos. Con tres o más, pierden los del medio. Si hay empate sin nadie en el medio, pierden todos los que hicieron bazas.</p>
-        <p>Capote: pierden los demás, salvo que quien lo hizo haya cantado; ahí pierde solo esa persona.</p>
-        <h2>El partido</h2>
-        <p>Cada mano perdida es una derrota. Al llegar al límite quedás afuera. Termina cuando quedan menos de tres.</p>
-        <p>
-          Basado en el <a href="https://tute.com.ar/reglamento.html" target="_blank" rel="noreferrer">reglamento de tute.com.ar</a>.
-        </p>
-      </div>
+      <ReglasCompletas />
     </Hoja>
   );
 }

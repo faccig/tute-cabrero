@@ -7,6 +7,7 @@ import type { Aviso, Lugar, Motivo } from '../red/protocolo';
 import { guardarEnLinea, leerEnLinea, type Ajustes } from './guardado';
 import { Mesa, useCambios } from './Mesa';
 import { Hoja, Opciones } from './Pantallas';
+import { Ayuda } from './Reglas';
 import { sonar } from './sonido';
 import { Nombres } from './textos';
 import type { SalaAbierta } from '../red/vestibulo';
@@ -64,6 +65,7 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
   const [ingreso, setIngreso] = useState<Ingreso | null>(null);
   const [error, setError] = useState('');
   const salas = useSalas(!ingreso && !invitado);
+  const [reglas, setReglas] = useState(false);
 
   const entrar = (i: Ingreso) => {
     setError('');
@@ -94,6 +96,12 @@ export function EnLinea({ ajustes, invitado, volver }: { ajustes: Ajustes; invit
   const falta = nombre.trim() === '';
   return (
     <Hoja titulo="Jugar en línea" volver={volver}>
+      {invitado && (
+        <button type="button" className="enlace" onClick={() => setReglas(true)}>
+          ¿Cómo se juega?
+        </button>
+      )}
+      {reglas && <Ayuda completas cerrar={() => setReglas(false)} />}
       {error && (
         <p className="nota" role="alert">
           {error}

@@ -182,6 +182,8 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .carta:last-child { flex-shrink: 0; flex-basis: 58px; }
 .carta .carta-svg { width: 58px; }
 .carta.apagada .carta-svg { filter: brightness(0.5); }
+.carta[aria-disabled='true']:not(:disabled) { cursor: help; }
+.carta[aria-disabled='true']:hover { transform: none; }
 .carta:not(:disabled):hover { transform: translateY(-6px); }
 .carta.elegida, .carta.elegida:hover { transform: translateY(-16px); }
 .carta.elegida .carta-svg { filter: drop-shadow(0 0 5px var(--dorado)); }
@@ -224,3 +226,23 @@ ul[aria-label] { list-style: none; margin: 0; padding: 0; font-weight: 700; }
 .salas small { display: block; }
 .salas button:disabled { opacity: 0.5; }
 .cuenta { margin: 0; font-size: 1.6rem; font-weight: 700; }
+
+/* Reglas, ayuda y práctica */
+.indice { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; }
+.texto section { scroll-margin-top: 8px; }
+.texto ul, .texto ol { margin: 6px 0; padding-left: 20px; }
+.texto li { margin: 4px 0; }
+.texto table { width: 100%; font-size: 0.85rem; }
+.texto th, .texto td { text-align: left; vertical-align: top; }
+.velo .papel { margin: auto; }
+/* La ayuda entra en la pantalla: se desplaza el texto y "Cerrar" queda siempre a mano. */
+.ayuda { max-height: calc(100dvh - 28px); }
+.ayuda > .texto { overflow: auto; min-height: 0; }
+.invitacion { border: 2px dashed var(--madera-clara); border-radius: 12px; padding: 10px; }
+.invitacion p { margin: 0 0 8px; }
+.invitacion div { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.guia { background: var(--papel); border: 2px solid var(--dorado); border-radius: 10px; padding: 6px 10px; font-size: 0.9rem; line-height: 1.35; text-align: center; }
+.guia p { margin: 0; }
+.guia button { margin-top: 4px; background: var(--dorado); }
+.puntos { font-size: 1.1rem; }
+button.enlace { background: none; border: 0; padding: 0; text-decoration: underline; font-size: 0.95rem; }

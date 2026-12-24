@@ -32,6 +32,7 @@ Se publica solo al actualizar `main`, si el repositorio tiene los secretos
 - `src/motor/`: las reglas. TypeScript puro, sin pantalla ni rivales. Se importa desde `src/motor` (su `index.ts`).
 - `src/rivales/`: los rivales del sistema.
 - `src/app/`: la aplicación React: pantallas, mesa y cartas. El asiento 0 es la persona.
+  `Practica.tsx` es el tutorial (cartas preparadas sobre la mesa real) y `Reglas.tsx`, el reglamento.
 - `src/red/`: jugar con amigos. `sala.ts` decide todo (lugares, turnos, relojes) sin nada de red.
 - `servidor/`: el servidor en Cloudflare (un Durable Object por mesa).
 - `e2e/`: pruebas de Playwright, comentadas para quien no lo conoce. Empezar por `partida.spec.ts`.
