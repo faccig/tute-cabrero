@@ -1,132 +1,152 @@
 /**
- * La práctica guiada: la mesa de verdad con cartas preparadas. Las reglas las
- * pone el motor, así que lo que se puede tocar es lo mismo que en un partido.
+ * El tutorial: dos pantallas que cuentan el objetivo, una jugada para zafar del
+ * medio y una mano entera comentada por Don Cacho, en la mesa de verdad.
  * No toca el partido guardado.
  */
-import { useEffect, useRef, useState } from 'react';
-import { aplicar, crearPartido, vistaDe, type Carta, type Estado, type Jugada } from '../motor';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { aplicar, cartasLegales, vistaDe, type Carta, type Estado } from '../motor';
+import { CartaSvg } from './Cartas';
 import type { Ajustes } from './guardado';
+import {
+  avanzar,
+  jugadaInicial,
+  JUGADAS,
+  manoComentada,
+  marcador,
+  momento,
+  PREFIEREN,
+  PUNTOS_PREVIOS,
+} from './guion';
 import { Mesa } from './Mesa';
 import { Hoja } from './Pantallas';
 import { sonar } from './sonido';
-import { YO } from './textos';
+import { useNombre, YO } from './textos';
 import { factorDe, usePausa } from './usePartida';
 
-interface Paso {
-  titulo: string;
-  consigna: string;
-  logrado: string;
-  mias: Carta[];
-  /** Lo que ya está en la mesa cuando te toca. */
-  enMesa?: [asiento: number, carta: Carta][];
-  /** Lo que tiran los demás después de vos. */
-  despues?: Carta[];
-  /** Si el paso pide una carta en particular. */
-  pedida?: Carta;
-  cantar?: boolean;
+/** Cuánto tarda cada carta que cae sola. */
+const RITMO = 600;
+
+function Introduccion({ seguir, salir }: { seguir: () => void; salir: () => void }) {
+  const [pagina, setPagina] = useState(0);
+  if (pagina === 0) {
+    return (
+      <Hoja titulo="¿De qué se trata?" volver={salir}>
+        <p>
+          El Tute Cabrero es un juego de cartas de bar, de 3 a 5 jugadores. Acá no hace falta ganar: hay que{' '}
+          <strong>no quedar en el medio</strong>.
+        </p>
+        <ul className="podio" aria-label="Ejemplo de una mano">
+          <li className="salva">
+            <b>70</b>se salva
+          </li>
+          <li className="pierde">
+            <b>45</b>pierde
+          </li>
+          <li className="salva">
+            <b>15</b>se salva
+          </li>
+        </ul>
+        <p>Se salvan el que más suma y el que menos suma. Los del medio pierden. Con cuatro derrotas, quedás afuera.</p>
+        <button type="button" onClick={() => setPagina(1)}>
+          Siguiente
+        </button>
+        <button type="button" className="enlace" onClick={seguir}>
+          Saltar
+        </button>
+      </Hoja>
+    );
+  }
+  const valores: [Carta, string][] = [
+    ['oro-1', '11'],
+    ['copa-3', '10'],
+    ['espada-12', '4'],
+    ['basto-11', '3'],
+    ['oro-10', '2'],
+  ];
+  return (
+    <Hoja titulo="¿Cómo se suma?" volver={() => setPagina(0)}>
+      <p>En cada vuelta, todos tiran una carta y uno se lleva todas. Eso es una baza.</p>
+      <ul className="valores" aria-label="Cuánto vale cada carta">
+        {valores.map(([carta, vale]) => (
+          <li key={carta}>
+            <CartaSvg carta={carta} />
+            <b>{vale}</b>
+          </li>
+        ))}
+      </ul>
+      <p className="nota">As, tres, rey, caballo y sota. El resto vale 0.</p>
+      <p>Gana la más alta del palo que salió, salvo que alguien tire triunfo: ese palo le gana a los demás.</p>
+      <button type="button" onClick={seguir}>
+        Ver una jugada
+      </button>
+    </Hoja>
+  );
 }
 
-export const PASOS: Paso[] = [
-  {
-    titulo: 'Las cartas',
-    consigna:
-      'El triunfo es oro. De más fuerte a menos: as, 3, rey, caballo, sota, 7, 6, 5, 4, 2. Salí con el as de copa: tocalo dos veces.',
-    logrado: 'Ganaste la baza y sumaste 24 puntos: el as vale 11, el 3 vale 10 y el caballo 3.',
-    mias: ['copa-1', 'copa-4', 'basto-5'],
-    despues: ['copa-3', 'copa-11', 'copa-2'],
-    pedida: 'copa-1',
-  },
-  {
-    titulo: 'Seguir y matar',
-    consigna:
-      'Salieron con la sota de copa. Hay que seguir el palo y, si podés, matar. Probá tocar las cartas apagadas para ver por qué no van.',
-    logrado: 'Tu rey le gana a la sota. Si no hubieras tenido con qué ganarle, tirabas cualquier copa.',
-    mias: ['copa-12', 'copa-4', 'oro-7', 'basto-1'],
-    enMesa: [
-      [1, 'copa-10'],
-      [2, 'copa-6'],
-      [3, 'copa-2'],
-    ],
-  },
-  {
-    titulo: 'El triunfo',
-    consigna: 'Salieron con espada y no tenés ninguna. Si tenés un triunfo que gane, tenés que tirarlo.',
-    logrado: 'Tu 4 de oro le ganó a su rey: cualquier triunfo le gana a los otros palos.',
-    mias: ['oro-4', 'copa-1', 'basto-12'],
-    enMesa: [
-      [1, 'espada-11'],
-      [2, 'espada-12'],
-      [3, 'espada-5'],
-    ],
-  },
-  {
-    titulo: 'Cantar',
-    consigna:
-      'Acabás de ganar una baza y tenés rey y caballo de oro, el triunfo. Antes de salir, tocá el botón para cantar.',
-    logrado:
-      'Las cuarenta suman 40 puntos. Con otro palo son las veinte. Y con los cuatro reyes o los cuatro caballos cantás tute y ganás la mano.',
-    mias: ['oro-12', 'oro-11', 'copa-5'],
-    cantar: true,
-  },
-];
-
-/** El estado del motor para un paso. */
-export function estadoDe(paso: Paso): Estado {
-  const e = crearPartido({ jugadores: 4, derrotas: 4 }, 1);
-  const mesa = (paso.enMesa ?? []).map(([jugador, carta]) => ({ jugador, carta }));
-  // A los rivales solo se les conocen las cartas que van a tirar; el resto es relleno.
-  const relleno: Carta[] = ['basto-2', 'basto-4', 'basto-6', 'basto-7'];
-  const cartas = [1, 2, 3].map((a, i) => {
-    const tira = paso.despues?.[i];
-    const cuantas = paso.mias.length - (mesa.some((j) => j.jugador === a) ? 1 : 0);
-    return [...(tira ? [tira] : []), ...relleno].slice(0, cuantas);
-  });
-  e.mano = {
-    ...e.mano,
-    mano: mesa.length > 0 ? 1 : YO,
-    repartidor: mesa.length > 0 ? YO : 3,
-    triunfo: 'oro',
-    cartas: [paso.mias, ...cartas],
-    sobrante: null,
-    muestra: null,
-    cambios: [],
-    mesa,
-    bazas: [],
-    cantos: [],
-    puedeCantar: paso.cantar === true,
-  };
-  e.turno = YO;
-  e.eventos = [];
-  return e;
+/** Los puntos a la vista, que en un partido de verdad no se muestran. */
+function Marcador({ puntos }: { puntos: (number | null)[] }) {
+  const nombreDe = useNombre();
+  return (
+    <ul className="marcador" aria-label="Puntos">
+      {puntos.map((p, a) => (
+        <li key={a}>
+          {nombreDe(a)} <b>{p ?? '—'}</b>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-/** La jugada del rival que sigue, según el guion. */
-function delRival(e: Estado, paso: Paso): Jugada | null {
-  const { turno } = e;
-  if (turno === null || turno === YO || e.mano.bazas.length > 0) return null;
-  return { tipo: 'jugar', jugador: turno, carta: paso.despues![turno - 1]! };
+function Guia({ quien, puntos, children }: { quien?: string; puntos: (number | null)[]; children: ReactNode }) {
+  return (
+    <div className="guia" role="region" aria-label="Práctica">
+      <Marcador puntos={puntos} />
+      <div role="status">
+        {quien && <strong>{quien}: </strong>}
+        {children}
+      </div>
+    </div>
+  );
 }
 
-function PasoEnLaMesa({ indice, ajustes, seguir, salir }: { indice: number; ajustes: Ajustes; seguir: () => void; salir: () => void }) {
-  const paso = PASOS[indice]!;
-  const [estado, setEstado] = useState(() => estadoDe(paso));
-  const factor = factorDe(ajustes);
-  const enPausa = usePausa(estado, factor);
+function useSonido(estado: Estado, ajustes: Ajustes) {
   const sonado = useRef(estado);
-  const listo = paso.cantar ? estado.mano.cantos.length > 0 : estado.mano.bazas.length > 0;
-
   useEffect(() => {
     if (sonado.current !== estado && ajustes.sonido) sonar(estado.eventos);
     sonado.current = estado;
   }, [estado, ajustes.sonido]);
+}
+
+interface PropsDeMano {
+  ajustes: Ajustes;
+  salir: () => void;
+  jugar: () => void;
+}
+
+/** Zafá del medio: te quedan dos cartas y vos decidís el orden. */
+function Zafa({ ajustes, salir, jugar, otraVez, conCacho }: PropsDeMano & { otraVez: () => void; conCacho: () => void }) {
+  const [estado, setEstado] = useState(jugadaInicial);
+  const [ayuda, setAyuda] = useState(false);
+  const factor = factorDe(ajustes);
+  const enPausa = usePausa(estado, factor);
+  useSonido(estado, ajustes);
+  const terminada = estado.fase !== 'jugando' && !enPausa;
+  const puntos = marcador(estado, PUNTOS_PREVIOS);
+  // Te salvás si no quedaste entre los otros dos.
+  const zafaste = terminada && !estado.resultado?.vaADesempate && puntos[YO]! > puntos[1]!;
 
   useEffect(() => {
-    const jugada = delRival(estado, paso);
-    if (!jugada || enPausa) return;
-    const t = setTimeout(() => setEstado(aplicar(estado, jugada)), 750 * factor);
+    const j = estado.turno;
+    if (enPausa || ayuda || estado.fase !== 'jugando' || j === null) return;
+    const legales = cartasLegales(estado, j);
+    // Tus cartas solo caen solas cuando ya no queda nada que elegir.
+    if (j === YO && estado.mano.cartas[YO]!.length > 1) return;
+    const carta = PREFIEREN[j]?.find((c) => legales.includes(c)) ?? legales[0]!;
+    const t = setTimeout(() => setEstado(aplicar(estado, { tipo: 'jugar', jugador: j, carta })), RITMO * factor);
     return () => clearTimeout(t);
-  }, [estado, paso, enPausa, factor]);
+  }, [estado, enPausa, ayuda, factor]);
 
+  const empezada = estado.mano.mesa.length > 0 || estado.mano.bazas.length > 0;
   return (
     <Mesa
       vista={vistaDe(estado, YO)}
@@ -137,100 +157,140 @@ function PasoEnLaMesa({ indice, ajustes, seguir, salir }: { indice: number; ajus
       alRepartir={() => {}}
       alSalir={salir}
       salidas={[]}
-      practica={{ pedida: paso.pedida, terminada: listo }}
+      alAyudar={setAyuda}
+      practica={{ quieto: empezada && !(estado.turno === YO && estado.mano.cartas[YO]!.length > 1) }}
       guia={
-        <div className="guia" role="region" aria-label="Práctica">
-          <p>
-            <strong>
-              {indice + 1} de {PASOS.length + 1} · {paso.titulo}.
-            </strong>{' '}
-            <span role="status">{listo ? paso.logrado : paso.consigna}</span>
-          </p>
-          {listo && !enPausa && (
-            <button type="button" className="chico" onClick={seguir}>
-              Siguiente
-            </button>
+        <Guia puntos={puntos}>
+          {!terminada && !empezada && (
+            <p>
+              Quedan dos bazas. <strong>El del medio pierde, y sos vos.</strong> La última suma 10 puntos extra. ¿Qué carta
+              tirás primero?
+            </p>
           )}
-        </div>
+          {!terminada && empezada && <p>A ver…</p>}
+          {terminada && zafaste && (
+            <>
+              <p>
+                <strong>Tito:</strong> ¡No! ¡Me dejaste en el medio!
+              </p>
+              <p>
+                <strong>¡Zafaste!</strong> Se salvan el que más suma y el que menos suma. Pierde el del medio.
+              </p>
+            </>
+          )}
+          {terminada && !zafaste && (
+            <>
+              <p>
+                <strong>Tito:</strong> Gracias, pibe. Las diez últimas son mías.
+              </p>
+              <p>
+                <strong>Seguís en el medio.</strong> ¿Y si guardás el as para el final?
+              </p>
+            </>
+          )}
+          {terminada && (
+            <div className="opciones">
+              {!zafaste && (
+                <button type="button" className="chico" onClick={otraVez}>
+                  Probar de nuevo
+                </button>
+              )}
+              <button type="button" className="chico" onClick={conCacho}>
+                Jugar una mano con Don Cacho
+              </button>
+              <button type="button" className="chico" onClick={jugar}>
+                Ya entendí, a jugar
+              </button>
+            </div>
+          )}
+        </Guia>
       }
     />
   );
 }
 
-const PREGUNTAS = [
-  {
-    puntos: ['Vos 60', 'Tito 40', 'Chela 30', 'Beto sin bazas'],
-    opciones: ['Tito', 'Chela', 'Beto'],
-    correcta: 'Tito',
-    porque:
-      'Cuentan los tres que hicieron bazas y pierde el del medio. Beto se salva y no ocupa el lugar de quien ganó a menos.',
-  },
-  {
-    puntos: ['Vos 60', 'Tito 60', 'Chela 10', 'Beto sin bazas'],
-    opciones: ['Solo Chela', 'Vos, Tito y Chela', 'Beto'],
-    correcta: 'Vos, Tito y Chela',
-    porque: 'Con un empate y nadie en el medio, pierden todos los que hicieron bazas.',
-  },
-];
+/** La mano comentada: las cartas caen solas y vos tocás las que te marca Don Cacho. */
+function ConCacho({ ajustes, salir, jugar, otraVez }: PropsDeMano & { otraVez: () => void }) {
+  const [{ estado, n }, setPaso] = useState(() => ({ estado: manoComentada(), n: 0 }));
+  /** Última jugada en la que ya tocaste "Seguir". */
+  const [seguido, setSeguido] = useState(-1);
+  const [dicho, setDicho] = useState('');
+  const [ayuda, setAyuda] = useState(false);
+  const factor = factorDe(ajustes);
+  const enPausa = usePausa(estado, factor);
+  useSonido(estado, ajustes);
 
-function QuienPierde({ jugar, salir }: { jugar: () => void; salir: () => void }) {
-  const [n, setN] = useState(0);
-  const [elegida, setElegida] = useState('');
-  const pregunta = PREGUNTAS[n];
-  const titulo = `${PASOS.length + 1} de ${PASOS.length + 1} · Quién pierde`;
+  const ahora = momento(n);
+  // Don Cacho habla cuando la mesa ya se ve quieta.
+  const hablando = !enPausa && ahora !== null && (ahora.carta !== undefined || seguido < n);
+  const terminada = n >= JUGADAS.length && !enPausa;
+  const jugarPaso = () => setPaso({ estado: avanzar(estado, n), n: n + 1 });
 
-  if (!pregunta) {
-    return (
-      <Hoja titulo="¡Listo!">
-        <p>Capote es llevarse todas las bazas: pierden los demás, salvo que quien lo hizo haya cantado.</p>
-        <p>Cada mano perdida es una derrota. Al llegar al límite quedás afuera, y el partido termina cuando quedan menos de tres.</p>
-        <button type="button" onClick={jugar}>
-          Jugar de verdad
-        </button>
-        <button type="button" className="secundario" onClick={salir}>
-          Volver al inicio
-        </button>
-      </Hoja>
-    );
-  }
+  useEffect(() => {
+    if (ahora && !enPausa) setDicho(ahora.dice);
+  }, [n, enPausa]);
 
-  const acerto = elegida === pregunta.correcta;
+  useEffect(() => {
+    if (enPausa || ayuda || hablando || n >= JUGADAS.length) return;
+    const t = setTimeout(jugarPaso, RITMO * factor);
+    return () => clearTimeout(t);
+  }, [n, enPausa, ayuda, hablando, factor]);
+
+  const pedida = hablando ? ahora.carta : undefined;
   return (
-    <Hoja titulo="¿Quién pierde?" volver={salir}>
-      <p className="nota">{titulo}</p>
-      <ul className="puntos" aria-label="Puntos de la mano">
-        {pregunta.puntos.map((p) => (
-          <li key={p}>{p}</li>
-        ))}
-      </ul>
-      {pregunta.opciones.map((o) => (
-        <button key={o} type="button" className="secundario" aria-pressed={elegida === o} onClick={() => setElegida(o)}>
-          {o}
-        </button>
-      ))}
-      {elegida && (
-        <p className="motivo" role="status">
-          {acerto ? '¡Bien! ' : 'No. Probá otra vez. '}
-          {acerto && pregunta.porque}
-        </p>
-      )}
-      {acerto && (
-        <button
-          type="button"
-          onClick={() => {
-            setElegida('');
-            setN(n + 1);
-          }}
-        >
-          Siguiente
-        </button>
-      )}
-    </Hoja>
+    <Mesa
+      vista={vistaDe(estado, YO)}
+      ajustes={ajustes}
+      enPausa={enPausa}
+      cambios={[false, () => {}]}
+      alJugar={jugarPaso}
+      alRepartir={() => {}}
+      alSalir={salir}
+      salidas={[]}
+      alAyudar={setAyuda}
+      practica={{ quieto: pedida === undefined, pedida }}
+      guia={
+        <Guia quien="Don Cacho" puntos={marcador(estado)}>
+          {terminada ? (
+            <>
+              <p>
+                Chela se salva por arriba y vos por abajo. Tito y Beto, al medio: pierden los dos. Ganaste casi sin levantar
+                cartas. Eso es el Cabrero.
+              </p>
+              <div className="opciones">
+                <button type="button" className="chico" onClick={jugar}>
+                  Jugar en serio
+                </button>
+                <button type="button" className="chico" onClick={otraVez}>
+                  Otra vez
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>{dicho}</p>
+              {hablando && !ahora.carta && (
+                <div className="opciones">
+                  <button type="button" className="chico" onClick={() => setSeguido(n)}>
+                    Seguir
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </Guia>
+      }
+    />
   );
 }
 
-export function Practica({ ajustes, jugar, salir }: { ajustes: Ajustes; jugar: () => void; salir: () => void }) {
-  const [indice, setIndice] = useState(0);
-  if (indice >= PASOS.length) return <QuienPierde jugar={jugar} salir={salir} />;
-  return <PasoEnLaMesa key={indice} indice={indice} ajustes={ajustes} seguir={() => setIndice(indice + 1)} salir={salir} />;
+export function Practica({ ajustes, jugar, salir }: PropsDeMano) {
+  const [etapa, setEtapa] = useState<'intro' | 'zafa' | 'cacho'>('intro');
+  /** Cambiarlo vuelve a empezar la mano. */
+  const [vuelta, setVuelta] = useState(0);
+  const otraVez = () => setVuelta(vuelta + 1);
+  const comun = { ajustes, salir, jugar, otraVez };
+  if (etapa === 'intro') return <Introduccion seguir={() => setEtapa('zafa')} salir={salir} />;
+  if (etapa === 'zafa') return <Zafa key={vuelta} {...comun} conCacho={() => setEtapa('cacho')} />;
+  return <ConCacho key={vuelta} {...comun} />;
 }
